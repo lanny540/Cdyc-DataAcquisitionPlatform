@@ -119,7 +119,7 @@ public static class AcquisitionServerCatalog
             ],
             [
                 new AcquisitionServerFieldDescriptor("queryMode", "查询模式", AcquisitionServerFieldTypes.Select, false,
-                    HelperText: "最新值读取固定使用 CurrentValue。",
+                    HelperText: "CurrentValue 为快照；Raw 分页同步原始数据并在中断后续采；CurrentValueAndRaw 仅在快照失败时回退。",
                     DefaultValue: "CurrentValue",
                     Options: ["CurrentValue", "Raw", "CurrentValueAndRaw"])
             ]),

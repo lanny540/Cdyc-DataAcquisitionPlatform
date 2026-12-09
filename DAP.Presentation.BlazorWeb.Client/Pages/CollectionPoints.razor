@@ -63,6 +63,33 @@
                                       Immediate="true"
                                       Placeholder="例如 192.168.1.10:502"/>
                     </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="Guid" Label="归属职能域" @bind-Value="_ownerDomainId"
+                                   Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="!_domainsLoaded"
+                                   HelperText="归属域默认可读，也可只配置共享域。">
+                            <MudSelectItem T="Guid" Value="@Guid.Empty">未分配</MudSelectItem>
+                            @foreach (AdminDomainDto domain in _domains)
+                            {
+                                <MudSelectItem T="Guid" Value="@domain.Id" Disabled="!domain.IsEnabled">
+                                    @domain.Name@(domain.IsEnabled ? string.Empty : "（已停用）")
+                                </MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="Guid" Label="共享给职能域" MultiSelection="true"
+                                   @bind-SelectedValues="_sharedDomainIds" Variant="Variant.Outlined"
+                                   Margin="Margin.Dense" Disabled="!_domainsLoaded"
+                                   HelperText="可多选；授权或撤销对历史和后续数据同时生效。">
+                            @foreach (AdminDomainDto domain in _domains)
+                            {
+                                <MudSelectItem T="Guid" Value="@domain.Id"
+                                               Disabled="@(!domain.IsEnabled && !_sharedDomainIds.Contains(domain.Id))">
+                                    @domain.Name@(domain.IsEnabled ? string.Empty : "（已停用）")
+                                </MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
                 </MudGrid>
                 <MudSwitch T="bool" @bind-Value="_isEnabled" Color="Color.Primary">启用采集点</MudSwitch>
             </MudStack>
@@ -111,11 +138,11 @@
                 </MudStack>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                     <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Refresh"
-                               OnClick="LoadAsync">
+                               OnClick="LoadAsync" Disabled="_isLoading">
                         刷新列表
                     </MudButton>
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-                               OnClick="OpenCreateEditor">
+                               OnClick="OpenCreateEditor" Disabled="_isLoading">
                         新增采集点
                     </MudButton>
                 </MudStack>
@@ -142,7 +169,7 @@
                     @if (_pendingDeletePoint is not null)
                     {
                         <MudText Typo="Typo.body1">
-                            即将删除采集点 <b>@_pendingDeletePoint.Code</b>（@_pendingDeletePoint.Name），删除后将同时移除其关联采集数据记录。
+                            即将删除采集点 <b>@_pendingDeletePoint.Code</b>（@_pendingDeletePoint.Name）。仅无采集历史、未关联采集节点的点位可以删除；暂停采集请停用点位。
                         </MudText>
                     }
 
@@ -177,18 +204,44 @@
                     <MudStack Spacing="0">
                         <MudText Typo="Typo.h6" Class="platform-card-title">服务端采集点列表</MudText>
                         <MudText Typo="Typo.body2" Class="platform-card-description">
-                            查看通信状态，点击行内「编辑」进入整页表单修改配置。
+                            核对点位归属、共享范围与通信状态。
                         </MudText>
                     </MudStack>
                 </MudStack>
-                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Variant="Variant.Outlined" Color="Color.Default">来源可区分 Server / Local</MudChip>
-                </MudStack>
+                @if (!_isLoading && _pointsLoaded)
+                {
+                    <MudText Typo="Typo.body2">显示 @FilteredPoints.Count / @_collectionPoints.Count 个点位</MudText>
+                }
+            </MudStack>
+
+            <MudStack Row="true" AlignItems="AlignItems.End" Wrap="Wrap.Wrap" Spacing="2" Class="px-4 pb-4">
+                <MudSelect T="Guid?" Label="归属域" @bind-Value="_draftFilters.OwnerId" Clearable="true"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="platform-filter-select"
+                           Disabled="@(_isLoading || !_domainsLoaded)">
+                    @foreach (AdminDomainDto domain in _domains)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)domain.Id)">@DomainLabel(domain)</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect T="Guid?" Label="共享给" @bind-Value="_draftFilters.SharedId" Clearable="true"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="platform-filter-select"
+                           Disabled="@(_isLoading || !_domainsLoaded)">
+                    @foreach (AdminDomainDto domain in _domains)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)domain.Id)">@DomainLabel(domain)</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudCheckBox T="bool" @bind-Value="_draftFilters.NoVisibleDomain" Label="仅无可见域"
+                             Color="Color.Primary" Disabled="@(_isLoading || !_domainsLoaded)"/>
+                <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="ApplyFilters"
+                           Disabled="@(_isLoading || !_domainsLoaded)">查询</MudButton>
+                <MudButton Color="Color.Secondary" Variant="Variant.Text" OnClick="ClearFilters"
+                           Disabled="@(_isLoading || !_domainsLoaded)">清空筛选</MudButton>
             </MudStack>
 
             <MudDivider/>
 
-            <MudTable Items="_collectionPoints"
+            <MudTable Items="FilteredPoints" @bind-CurrentPage="_currentPage"
                       Dense="true"
                       Hover="true"
                       Loading="_isLoading"
@@ -212,6 +265,17 @@
                     </MudTd>
                     <MudTd DataLabel="名称">
                         <MudText Typo="Typo.body2" Class="platform-table-primary">@context.Name</MudText>
+                        <MudText Typo="Typo.caption" Class="platform-table-secondary">
+                            归属：@DescribeOwnerDomain(context)
+                            @if (context.SharedDomainIds is { Count: > 0 })
+                            {
+                                <span> · 共享：@DescribeSharedDomains(context)</span>
+                            }
+                            @if (_domainsLoaded && !HasVisibleDomain(context))
+                            {
+                                <span> · 无可见域</span>
+                            }
+                        </MudText>
                     </MudTd>
                     <MudTd DataLabel="协议">
                         <MudChip T="string" Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small">
@@ -257,18 +321,18 @@
                     </MudTd>
                 </RowTemplate>
                 <NoRecordsContent>
-                    <div class="platform-empty-state platform-accent-info">
-                        <span class="platform-empty-icon">
-                            <MudIcon Icon="@Icons.Material.Filled.SettingsInputComponent" Size="Size.Large"/>
-                        </span>
-                        <MudText Typo="Typo.h6">当前还没有采集点</MudText>
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">
-                            可以从右上角新增采集点，或等待客户端同步后刷新查看。
-                        </MudText>
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2" OnClick="OpenCreateEditor">
-                            立即新增
-                        </MudButton>
-                    </div>
+                    @if (!_isLoading)
+                    {
+                        <div class="platform-empty-state platform-accent-info">
+                            <span class="platform-empty-icon">
+                                <MudIcon Icon="@Icons.Material.Filled.SettingsInputComponent" Size="Size.Large"/>
+                            </span>
+                            <MudText Typo="Typo.h6">
+                                @(!_pointsLoaded ? "未能加载采集点" :
+                                    _appliedFilters != default ? "没有符合筛选条件的采集点" : "当前还没有采集点")
+                            </MudText>
+                        </div>
+                    }
                 </NoRecordsContent>
                 <PagerContent>
                     <MudTablePager PageSizeOptions="@(new[] { 10, 20, 50 })" RowsPerPageString="每页条数"/>

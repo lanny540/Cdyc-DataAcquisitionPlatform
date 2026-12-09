@@ -1,5 +1,8 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using DAP.Core.Domain.Services;
+using DAP.Core.Shared.Catalog;
 using DAP.Core.Shared.Contracts;
 using Microsoft.Extensions.Options;
 
@@ -15,7 +18,11 @@ public sealed class ManagedDataCollectionScheduler(
     ILogger<ManagedDataCollectionScheduler> logger) : BackgroundService
 {
     private readonly ManagedDataSchedulerOptions _options = options.Value;
-    private readonly ConcurrentDictionary<Guid, DateTimeOffset> _lastAttemptTimes = new();
+    private readonly ConcurrentDictionary<Guid, (DateTimeOffset DueAt, int Failures)> _schedule = new();
+    private static readonly Meter Meter = new("DAP.Collection.Scheduler");
+    private static readonly Histogram<double> DispatchDelay = Meter.CreateHistogram<double>("dap.collection.dispatch.delay", "s");
+    private static readonly Histogram<double> ExecutionDuration = Meter.CreateHistogram<double>("dap.collection.execution.duration", "s");
+    private static readonly Counter<int> Executions = Meter.CreateCounter<int>("dap.collection.executions");
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -59,9 +66,7 @@ public sealed class ManagedDataCollectionScheduler(
 
     private async Task RunDispatchCycleAsync(CancellationToken cancellationToken)
     {
-        // 两台实例同分钟各跑一轮时，IsDue 会基于同一条「最新记录」同时成立，
-        // 结果是同一时刻采两份数据入库。用会话级咨询锁保证每轮只有一个执行者；
-        // 抢不到锁的实例直接跳过本轮，下一个周期再来。
+        // 避免多个实例同时向上游发出同一轮请求；数据库幂等索引保护最终写入。
         await using IAsyncDisposable? lockHandle =
             await advisoryLock.TryAcquireAsync("managed-data-collection", cancellationToken);
 
@@ -74,56 +79,79 @@ public sealed class ManagedDataCollectionScheduler(
         await using AsyncServiceScope scope = serviceScopeFactory.CreateAsyncScope();
         IDataAcquisitionPlatformService platformService =
             scope.ServiceProvider.GetRequiredService<IDataAcquisitionPlatformService>();
-        IManagedDataExecutionService executionService =
-            scope.ServiceProvider.GetRequiredService<IManagedDataExecutionService>();
-        CollectionPointStateSynchronizer collectionPoints =
-            scope.ServiceProvider.GetRequiredService<CollectionPointStateSynchronizer>();
-
         IReadOnlyCollection<ManagedDataDefinitionDto> definitions =
             await platformService.GetManagedDataDefinitionsAsync(cancellationToken);
 
-        foreach (ManagedDataDefinitionDto definition in GetDefinitionsToDispatch(definitions))
+        ManagedDataDefinitionDto[] scheduled = GetDefinitionsToDispatch(definitions).ToArray();
+        HashSet<Guid> scheduledIds = scheduled.Select(definition => definition.Id).ToHashSet();
+        foreach (Guid id in _schedule.Keys.Where(id => !scheduledIds.Contains(id)))
         {
-            if (!await ShouldDispatchDefinitionAsync(platformService, definition, cancellationToken))
-            {
-                continue;
-            }
-
-            await CollectDefinitionAsync(
-                definition,
-                executionService,
-                collectionPoints,
-                cancellationToken);
+            _schedule.TryRemove(id, out _);
         }
+
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var due = scheduled.Select(definition => (Definition: definition, DueAt: GetDueAt(definition, now)))
+            .Where(job => job.DueAt <= now).OrderBy(job => job.DueAt).ToArray();
+
+        // 按源分组：同源串行，不同源可以有限并发；每个点位使用独立数据库上下文。
+        await Parallel.ForEachAsync(due.GroupBy(job => job.Definition.ServerConnectionId),
+            new ParallelOptions
+            {
+                MaxDegreeOfParallelism = Math.Clamp(_options.MaxConcurrentSources, 1, 8),
+                CancellationToken = cancellationToken
+            }, async (group, token) =>
+            {
+                foreach (var job in group)
+                {
+                    DispatchDelay.Record(Math.Max(0, (DateTimeOffset.UtcNow - job.DueAt).TotalSeconds));
+                    long started = Stopwatch.GetTimestamp();
+                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    deadline.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(_options.ExecutionTimeoutSeconds, 10, 600)));
+                    try
+                    {
+                        ManagedDataExecutionResultDto result = await CollectDefinitionAsync(job.Definition, deadline.Token);
+                        SetNextAttempt(job.Definition, result.Success, result.HistoricalBacklogPending);
+                        Executions.Add(1, new KeyValuePair<string, object?>("success", result.Success));
+                    }
+                    catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                    {
+                        SetNextAttempt(job.Definition, false);
+                        Executions.Add(1, new KeyValuePair<string, object?>("success", false));
+                        logger.LogWarning("后台数据 {Code} 执行超时，将退避后重试。", job.Definition.Code);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        SetNextAttempt(job.Definition, false);
+                        Executions.Add(1, new KeyValuePair<string, object?>("success", false));
+                        logger.LogError(ex, "后台数据 {Code} 调度失败。", job.Definition.Code);
+                    }
+                    finally
+                    {
+                        ExecutionDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds);
+                    }
+                }
+            });
     }
 
     private static IOrderedEnumerable<ManagedDataDefinitionDto> GetDefinitionsToDispatch(
         IReadOnlyCollection<ManagedDataDefinitionDto> definitions)
     {
         return definitions
-            .Where(item => item.IsEnabled)
+            .Where(item => item.IsEnabled && string.Equals(
+                item.AcquisitionType.Trim(), AcquisitionServerCatalog.Historian, StringComparison.OrdinalIgnoreCase))
             .OrderBy(item => item.CollectionIntervalSeconds)
             .ThenBy(item => item.Code);
     }
 
-    private async Task<bool> ShouldDispatchDefinitionAsync(
-        IDataAcquisitionPlatformService platformService,
+    private async Task<ManagedDataExecutionResultDto> CollectDefinitionAsync(
         ManagedDataDefinitionDto definition,
         CancellationToken cancellationToken)
     {
-        ManagedDataDefinitionDetailsDto? details =
-            await platformService.GetManagedDataDefinitionDetailsAsync(definition.Id, 1, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        return details is not null && IsDue(definition, details.CurrentRecord);
-    }
-
-    private async Task CollectDefinitionAsync(
-        ManagedDataDefinitionDto definition,
-        IManagedDataExecutionService executionService,
-        CollectionPointStateSynchronizer collectionPoints,
-        CancellationToken cancellationToken)
-    {
-        _lastAttemptTimes[definition.Id] = DateTimeOffset.UtcNow;
+        await using AsyncServiceScope scope = serviceScopeFactory.CreateAsyncScope();
+        IManagedDataExecutionService executionService =
+            scope.ServiceProvider.GetRequiredService<IManagedDataExecutionService>();
 
         logger.LogInformation(
             "开始按计划采集后台数据 {Code}，采集频次 {IntervalSeconds} 秒。",
@@ -133,18 +161,15 @@ public sealed class ManagedDataCollectionScheduler(
         ManagedDataExecutionResultDto result =
             await executionService.CollectAsync(definition.Id, cancellationToken);
 
-        await collectionPoints.SyncAsync(
-            definition.Code,
-            definition.Name,
-            definition.AcquisitionType,
-            definition.ConnectionAddress,
-            definition.IsEnabled,
-            result.Success ? "在线" : "离线",
-            result.Success ? null : result.ErrorMessage ?? result.StatusMessage,
-            result.ExecutedAt,
-            cancellationToken);
+        if (!result.Success)
+        {
+            await scope.ServiceProvider.GetRequiredService<CollectionPointStateSynchronizer>()
+                .RecordFailureAsync(definition.Id, result.ErrorMessage ?? result.StatusMessage,
+                    result.ExecutedAt, cancellationToken);
+        }
 
         LogCollectionResult(definition, result);
+        return result;
     }
 
     private void LogCollectionResult(ManagedDataDefinitionDto definition, ManagedDataExecutionResultDto result)
@@ -152,9 +177,9 @@ public sealed class ManagedDataCollectionScheduler(
         if (result.Success)
         {
             logger.LogInformation(
-                "后台数据 {Code} 自动采集成功，值 {Value}。",
+                "后台数据 {Code} 自动采集成功：{StatusMessage}",
                 definition.Code,
-                result.ParsedValue);
+                result.StatusMessage);
             return;
         }
 
@@ -164,19 +189,20 @@ public sealed class ManagedDataCollectionScheduler(
             result.ErrorMessage ?? result.StatusMessage);
     }
 
-    private bool IsDue(ManagedDataDefinitionDto definition, CollectionDataRecordDto? currentRecord)
+    private DateTimeOffset GetDueAt(ManagedDataDefinitionDto definition, DateTimeOffset now)
     {
-        DateTimeOffset? latestRecordAt = currentRecord?.CollectedAt;
-        DateTimeOffset? latestAttemptAt = _lastAttemptTimes.TryGetValue(definition.Id, out DateTimeOffset attemptAt)
-            ? attemptAt
-            : null;
+        // 数据源时间不参与调度：旧值和时钟偏差均不应改变轮询频率。
+        return _schedule.TryGetValue(definition.Id, out var schedule) ? schedule.DueAt : now;
+    }
 
-        DateTimeOffset referenceTime = latestRecordAt.HasValue && latestAttemptAt.HasValue
-            ? latestRecordAt.Value > latestAttemptAt.Value ? latestRecordAt.Value : latestAttemptAt.Value
-            : latestRecordAt ?? latestAttemptAt ?? DateTimeOffset.MinValue;
-
-        return DateTimeOffset.UtcNow - referenceTime >=
-               TimeSpan.FromSeconds(Math.Max(1, definition.CollectionIntervalSeconds));
+    private void SetNextAttempt(ManagedDataDefinitionDto definition, bool success, bool backlog = false)
+    {
+        int failures = success ? 0 : Math.Min(_schedule.GetValueOrDefault(definition.Id).Failures + 1, 5);
+        int interval = Math.Max(1, definition.CollectionIntervalSeconds);
+        double delay = success
+            ? backlog ? Math.Max(1, _options.ScanIntervalSeconds) : interval
+            : Math.Min(900, Math.Min(interval, 300) * (1 << failures));
+        _schedule[definition.Id] = (DateTimeOffset.UtcNow.AddSeconds(delay), failures);
     }
 }
 
@@ -192,4 +218,10 @@ public sealed class ManagedDataSchedulerOptions
     public int StartupDelaySeconds { get; set; } = 5;
 
     public int ScanIntervalSeconds { get; set; } = 5;
+
+    public int MaxConcurrentSources { get; set; } = 1;
+
+    public int ExecutionTimeoutSeconds { get; set; } = 120;
+
+    public int RawWindowMinutes { get; set; } = 60;
 }

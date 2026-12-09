@@ -242,7 +242,9 @@ hero 之外，每个页面在 accent 体系内登记一个**卡片主色**，用
 | 班组能耗报表 `/energy-report`                                     | 数据指标 → 数据报表      | secondary |
 | 园区能源总览 `/park-energy`                                       | 能源 → 能源总览          | secondary |
 | 计量点台账 `/park-energy/meters`                                  | 能源 → 台账与配置        | secondary |
-| 实时采集数据 `/collection-data`                                   | 数据查看 → 采集运行      | info      |
+| 实时采集数据 `/collection-data`                                   | 钞纸 → 采集运行          | info      |
+| 实时采集数据 `/printing-collection-data`                          | 印钞 → 采集运行          | info      |
+| 实时采集数据 `/energy-collection-data`                            | 能源 → 采集运行          | info      |
 | 登录 `/login`、改密 `/change-password`                            | 不在菜单内（AuthLayout） | primary   |
 | 无权限 `/no-access`、无访问权 `/forbidden`、未上线 `/coming-soon` | 不在菜单内（状态页）     | info      |
 
@@ -477,6 +479,13 @@ teams.Select(t => new ChartSeries<double> { Name = t.TeamName, Data = [t.ValueA]
   非激活项图标按本页主色的 strong 档分区着色。
 - 新增菜单项只需在目录中登记，守卫测试 `Navigation_Links_Should_Point_To_Existing_Pages`
   会校验每个 href 都有对应的 `@page` 路由，写错路由会直接失败。
+
+**实时采集的页面可见性与数据可见性分开判定。** 菜单仍按「职能域 → 页面等级 → 权限点」判断；
+实时与历史查询取会话授权与当前部门授权中都允许的启用业务域，再按点位归属和显式共享过滤。
+无归属且未共享的点位仅超级管理员可核对；车间只读会话只读取启用的钞纸域可见数据。
+点位编辑表单允许超级管理员多选额外共享域，但共享不下放采集配置权。平台概览和点位管理是全局视图，不对业务账号开放。
+实时页在 Web 和桌面端均默认展示各授权点位指标的最新值，可切换到最近流水。仅最新值视图判断数据陈旧，
+陈旧用 warning，及时用 info，并将源时间、通信和样本首次入库时间分开显示。流水与历史不把旧记录标作运行告警。
 
 ### 3.8 月历网格
 

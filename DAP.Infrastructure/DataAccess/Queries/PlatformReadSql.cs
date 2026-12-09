@@ -20,8 +20,13 @@ public static class PlatformReadSql
             p.communication_status AS "CommunicationStatus",
             p.source AS "Source",
             p.last_error AS "LastError",
-            p.updated_at AS "UpdatedAt"
+            p.updated_at AS "UpdatedAt",
+            p.owner_domain_id AS "OwnerDomainId",
+            d.name AS "OwnerDomainName",
+            ARRAY(SELECT s.domain_id FROM collection_point_domain_shares s
+                  WHERE s.collection_point_id = p.id ORDER BY s.domain_id) AS "SharedDomainIds"
         FROM collection_points p
+        LEFT JOIN business_domains d ON d.id = p.owner_domain_id
         ORDER BY p.code;
         """;
 
@@ -48,7 +53,8 @@ public static class PlatformReadSql
             d.is_enabled AS "IsEnabled",
             d.updated_at AS "UpdatedAt",
             d.server_connection_id AS "ServerConnectionId",
-            s.display_name AS "ServerName"
+            s.display_name AS "ServerName",
+            d.collection_point_id AS "CollectionPointId"
         FROM managed_data_definitions d
         LEFT JOIN server_connections s ON s.id = d.server_connection_id
         WHERE d.deleted_at IS NULL
@@ -78,7 +84,8 @@ public static class PlatformReadSql
             d.is_enabled AS "IsEnabled",
             d.updated_at AS "UpdatedAt",
             d.server_connection_id AS "ServerConnectionId",
-            s.display_name AS "ServerName"
+            s.display_name AS "ServerName",
+            d.collection_point_id AS "CollectionPointId"
         FROM managed_data_definitions d
         LEFT JOIN server_connections s ON s.id = d.server_connection_id
         WHERE d.id = @Id AND d.deleted_at IS NULL;
@@ -107,7 +114,7 @@ public static class PlatformReadSql
     /// <summary>
     /// 根据采集点编码获取采集点。
     /// </summary>
-    public const string CollectionPointByCode =
+    public const string CollectionPointById =
         """
         SELECT
             p.id AS "Id",
@@ -119,15 +126,20 @@ public static class PlatformReadSql
             p.communication_status AS "CommunicationStatus",
             p.source AS "Source",
             p.last_error AS "LastError",
-            p.updated_at AS "UpdatedAt"
+            p.updated_at AS "UpdatedAt",
+            p.owner_domain_id AS "OwnerDomainId",
+            d.name AS "OwnerDomainName",
+            ARRAY(SELECT s.domain_id FROM collection_point_domain_shares s
+                  WHERE s.collection_point_id = p.id ORDER BY s.domain_id) AS "SharedDomainIds"
         FROM collection_points p
-        WHERE p.code = @Code;
+        LEFT JOIN business_domains d ON d.id = p.owner_domain_id
+        WHERE p.id = @PointId;
         """;
 
     /// <summary>
-    /// 根据采集点编码获取历史采集数据。
+    /// 根据采集点标识获取历史采集数据。
     /// </summary>
-    public const string CollectionDataByPointCode =
+    public const string CollectionDataByPointId =
         """
         SELECT
             r.id AS "Id",
@@ -140,7 +152,7 @@ public static class PlatformReadSql
             r.collected_at AS "CollectedAt"
         FROM collection_data_records r
         INNER JOIN collection_points p ON p.id = r.collection_point_id
-        WHERE p.code = @Code
+        WHERE r.collection_point_id = @PointId
         ORDER BY r.collected_at DESC
         LIMIT @Limit;
         """;

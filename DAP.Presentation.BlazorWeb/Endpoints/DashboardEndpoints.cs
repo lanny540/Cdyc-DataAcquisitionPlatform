@@ -1,6 +1,7 @@
 using DAP.Core.Domain.Services;
 using DAP.Core.Shared.Contracts;
 using DAP.Presentation.BlazorWeb.Security;
+using DAP.Presentation.BlazorWeb.Services;
 
 namespace DAP.Presentation.BlazorWeb.Endpoints;
 
@@ -17,11 +18,13 @@ public static class DashboardEndpoints
     public static IEndpointRouteBuilder MapDashboardEndpoints(this IEndpointRouteBuilder endpoints)
     {
         RouteGroupBuilder dashboardGroup = endpoints.MapGroup("/api/dashboard").WithTags("Dashboard")
-            .RequireBanknotePaperDomain();
+            .RequirePlatformAdmin();
         dashboardGroup.MapGet(
                 "/overview",
-                async (IDataAcquisitionPlatformService platformService, CancellationToken cancellationToken) =>
+                async (IDataAcquisitionPlatformService platformService, CollectionDataAccessService dataAccess,
+                    CancellationToken cancellationToken) =>
                 {
+                    await dataAccess.EnsurePlatformAdminAsync(cancellationToken);
                     DashboardOverviewDto overview = await platformService.GetDashboardOverviewAsync(cancellationToken);
                     return Results.Ok(overview);
                 })

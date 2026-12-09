@@ -12,6 +12,15 @@ public partial class CollectionPoints
     [Inject] private IPlatformApiClient PlatformApiClient { get; set; } = null!;
 
     private readonly List<CollectionPointDto> _collectionPoints = [];
+    private IReadOnlyList<AdminDomainDto> _domains = [];
+    private HashSet<Guid> _enabledDomainIds = [];
+    private DomainFilters _draftFilters;
+    private DomainFilters _appliedFilters;
+    private int _currentPage;
+    private bool _pointsLoaded;
+    private bool _domainsLoaded;
+    private Guid _ownerDomainId;
+    private IReadOnlyCollection<Guid> _sharedDomainIds = [];
     private Guid? _editingId;
     private string _code = string.Empty;
     private string _name = string.Empty;
@@ -25,6 +34,33 @@ public partial class CollectionPoints
     private string? _message;
     private Severity _messageSeverity = Severity.Info;
     private CollectionPointDto? _pendingDeletePoint;
+
+    private IReadOnlyList<CollectionPointDto> FilteredPoints => !_domainsLoaded || _appliedFilters == default
+        ? _collectionPoints
+        : _collectionPoints.Where(MatchesFilters).ToArray();
+
+    private bool MatchesFilters(CollectionPointDto point) =>
+        (_appliedFilters.OwnerId is not { } ownerId || point.OwnerDomainId == ownerId) &&
+        (_appliedFilters.SharedId is not { } sharedId || point.SharedDomainIds?.Contains(sharedId) == true) &&
+        (!_appliedFilters.NoVisibleDomain || !HasVisibleDomain(point));
+
+    private bool HasVisibleDomain(CollectionPointDto point) =>
+        (point.OwnerDomainId is { } ownerId && _enabledDomainIds.Contains(ownerId)) ||
+        point.SharedDomainIds?.Any(_enabledDomainIds.Contains) == true;
+
+    private void ApplyFilters()
+    {
+        _appliedFilters = _draftFilters;
+        _currentPage = 0;
+    }
+
+    private void ClearFilters()
+    {
+        _draftFilters = default;
+        ApplyFilters();
+    }
+
+    private record struct DomainFilters(Guid? OwnerId, Guid? SharedId, bool NoVisibleDomain);
 
     private int EnabledCollectionPointCount => _collectionPoints.Count(point => point.IsEnabled);
 
@@ -48,12 +84,16 @@ public partial class CollectionPoints
     private async Task LoadAsync()
     {
         _isLoading = true;
+        _pointsLoaded = false;
+        _currentPage = 0;
         _message = null;
 
         try
         {
             _collectionPoints.Clear();
             _collectionPoints.AddRange(await PlatformApiClient.GetCollectionPointsAsync());
+            _pointsLoaded = true;
+            await LoadDomainsAsync();
         }
         catch (Exception ex)
         {
@@ -66,6 +106,39 @@ public partial class CollectionPoints
         }
     }
 
+    private async Task LoadDomainsAsync()
+    {
+        try
+        {
+            _domains = (await PlatformApiClient.GetAdminDomainsAsync()).Where(domain => !domain.IsSystem).ToArray();
+            _enabledDomainIds = _domains.Where(domain => domain.IsEnabled).Select(domain => domain.Id).ToHashSet();
+            _draftFilters = RemoveMissingDomains(_draftFilters);
+            _appliedFilters = RemoveMissingDomains(_appliedFilters);
+            _domainsLoaded = true;
+        }
+        catch (Exception ex)
+        {
+            _domainsLoaded = false;
+            ClearFilters();
+            _message = $"职能域加载失败，暂不能筛选或修改授权：{UserFacingErrors.Describe(ex)}";
+            _messageSeverity = Severity.Warning;
+        }
+    }
+
+    private DomainFilters RemoveMissingDomains(DomainFilters filters) => filters with
+    {
+        OwnerId = _domains.Any(domain => domain.Id == filters.OwnerId) ? filters.OwnerId : null,
+        SharedId = _domains.Any(domain => domain.Id == filters.SharedId) ? filters.SharedId : null
+    };
+
+    private static string DomainLabel(AdminDomainDto domain) =>
+        domain.IsEnabled ? domain.Name : $"{domain.Name}（已停用）";
+
+    private string DescribeOwnerDomain(CollectionPointDto point) =>
+        _domains.FirstOrDefault(domain => domain.Id == point.OwnerDomainId) is { } domain && _domainsLoaded
+            ? DomainLabel(domain)
+            : point.OwnerDomainName ?? "未分配";
+
     private async Task EditAsync(CollectionPointDto point)
     {
         _editingId = point.Id;
@@ -74,6 +147,8 @@ public partial class CollectionPoints
         _protocol = point.Protocol;
         _endpoint = point.Endpoint;
         _isEnabled = point.IsEnabled;
+        _ownerDomainId = point.OwnerDomainId ?? Guid.Empty;
+        _sharedDomainIds = point.SharedDomainIds ?? [];
         _message = $"已载入采集点 {point.Code}，可以直接编辑后保存。";
         _messageSeverity = Severity.Info;
         _isEditorOpen = true;
@@ -101,7 +176,9 @@ public partial class CollectionPoints
                 _protocol,
                 _endpoint,
                 _isEnabled,
-                "Server");
+                "Server",
+                _domainsLoaded ? _ownerDomainId : null,
+                _domainsLoaded ? _sharedDomainIds : null);
 
             await PlatformApiClient.UpsertCollectionPointAsync(request);
             _message = $"采集点 {_code} 已保存到服务端。";
@@ -184,7 +261,14 @@ public partial class CollectionPoints
         _protocol = "Modbus TCP";
         _endpoint = string.Empty;
         _isEnabled = true;
+        _ownerDomainId = Guid.Empty;
+        _sharedDomainIds = [];
     }
+
+    private string DescribeSharedDomains(CollectionPointDto point) =>
+        !_domainsLoaded ? $"共享给 {point.SharedDomainIds?.Count ?? 0} 个职能域" :
+        string.Join("、", _domains.Where(domain => point.SharedDomainIds?.Contains(domain.Id) == true)
+            .Select(DomainLabel));
 
     private void OpenCreateEditor()
     {

@@ -4,6 +4,7 @@ using DAP.Core.Shared.Contracts;
 using DAP.Infrastructure.DataAccess.Persistence;
 using DAP.Presentation.BlazorWeb.Security.Auditing;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace DAP.Presentation.BlazorWeb.Security;
 
@@ -250,10 +251,31 @@ public sealed class AdminDomainService(
             return new AuthOperationResultDto(false, reason);
         }
 
+        var affected = db.CollectionPoints.Where(point => point.OwnerDomainId == domainId ||
+            point.DomainShares.Any(share => share.DomainId == domainId));
+        int affectedCount = await affected.CountAsync(cancellationToken);
+        if (affectedCount > 0)
+        {
+            List<string> codes = await affected.OrderBy(point => point.Code).Select(point => point.Code)
+                .Take(5).ToListAsync(cancellationToken);
+            return new AuthOperationResultDto(false,
+                $"该域仍被 {affectedCount} 个采集点引用（{string.Join("、", codes)}）。请先迁移归属或取消共享。");
+        }
+
         CurrentUser? actor = await currentUser.GetUserAsync(cancellationToken);
 
         db.BusinessDomains.Remove(domain);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.ForeignKeyViolation, ConstraintName:
+                "fk_collection_points_business_domains" or "fk_collection_point_domain_shares_business_domains" })
+        {
+            db.Entry(domain).State = EntityState.Unchanged;
+            return new AuthOperationResultDto(false, "该域已被采集点引用，请刷新后先迁移归属或取消共享。");
+        }
 
         await audit.RecordAsync(actor, "domain.delete", "domain", domain.Id.ToString(), domain.Name, true,
             new { domain.Code, domain.Name }, cancellationToken);

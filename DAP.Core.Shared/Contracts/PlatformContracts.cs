@@ -13,6 +13,9 @@ namespace DAP.Core.Shared.Contracts;
 /// <param name="Source">配置来源，例如 Server 或 Local。</param>
 /// <param name="LastError">最近一次错误信息。</param>
 /// <param name="UpdatedAt">最后更新时间。</param>
+/// <param name="OwnerDomainId">归属职能域标识。</param>
+/// <param name="OwnerDomainName">归属职能域名称。</param>
+/// <param name="SharedDomainIds">额外获准查看该点位数据的职能域。</param>
 public sealed record CollectionPointDto(
     Guid Id,
     string Code,
@@ -23,7 +26,10 @@ public sealed record CollectionPointDto(
     string CommunicationStatus,
     string Source,
     string? LastError,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    Guid? OwnerDomainId = null,
+    string? OwnerDomainName = null,
+    IReadOnlyCollection<Guid>? SharedDomainIds = null);
 
 /// <summary>
 /// 表示采集点新增或编辑请求。
@@ -35,6 +41,8 @@ public sealed record CollectionPointDto(
 /// <param name="Endpoint">采集端点或地址。</param>
 /// <param name="IsEnabled">是否启用。</param>
 /// <param name="Source">配置来源。</param>
+/// <param name="OwnerDomainId">归属职能域；null 保留原值，空 GUID 清除归属。</param>
+/// <param name="SharedDomainIds">额外可见职能域；null 保留原值，空集合清除共享。</param>
 public sealed record CollectionPointUpsertRequest(
     Guid? Id,
     string Code,
@@ -42,7 +50,9 @@ public sealed record CollectionPointUpsertRequest(
     string Protocol,
     string Endpoint,
     bool IsEnabled,
-    string Source);
+    string Source,
+    Guid? OwnerDomainId = null,
+    IReadOnlyCollection<Guid>? SharedDomainIds = null);
 
 /// <summary>
 /// 表示客户端本地保存的采集点配置。
@@ -91,6 +101,7 @@ public sealed record IngestCollectionDataRequest(
 /// <param name="Value">指标值。</param>
 /// <param name="Unit">单位。</param>
 /// <param name="CollectedAt">采集时间。</param>
+/// <param name="OwnerDomainName">可见的归属职能域名称。</param>
 public sealed record CollectionDataRecordDto(
     Guid Id,
     Guid CollectionPointId,
@@ -99,13 +110,31 @@ public sealed record CollectionDataRecordDto(
     string MetricName,
     decimal Value,
     string Unit,
-    DateTimeOffset CollectedAt);
+    DateTimeOffset CollectedAt,
+    string? OwnerDomainName = null,
+    DateTimeOffset? InsertedAt = null,
+    DateTimeOffset? LastSuccessfulCommunicationAt = null,
+    bool IsStale = false,
+    string? CommunicationStatus = null);
 
 /// <summary>
 /// 表示本地采集点同步请求。
 /// </summary>
 /// <param name="Points">需要同步的本地采集点集合。</param>
 public sealed record SyncCollectionPointsRequest(IReadOnlyCollection<LocalCollectionPointDto> Points);
+
+/// <summary>点位历史查询。时间范围包含起点、不包含终点。</summary>
+public sealed record CollectionHistoryQuery(Guid PointId, DateTimeOffset From, DateTimeOffset To,
+    int Page = 1, string? DomainCode = null)
+{
+    public const int PageSize = 50;
+    public static readonly TimeSpan MaxRange = TimeSpan.FromDays(31);
+
+    public bool IsValid => PointId != Guid.Empty && From != default && To > From &&
+                           To - From <= MaxRange && Page is >= 1 and <= int.MaxValue / PageSize;
+}
+
+public sealed record CollectionHistoryPage(IReadOnlyList<CollectionDataRecordDto> Records, int TotalCount);
 
 /// <summary>
 /// 表示本地采集点同步结果。
@@ -129,42 +158,10 @@ public sealed record SyncCollectionPointsResponse(
 /// <param name="LocalSourcedCollectionPoints">来源于客户端同步的采集点数量。</param>
 /// <param name="LatestRecords">最新采集数据。</param>
 /// <param name="CollectionPoints">采集点状态快照。</param>
-/// <param name="SprintLanes">看板列数据。</param>
-/// <param name="ActiveMembers">活跃成员数据。</param>
 public sealed record DashboardOverviewDto(
     int TotalCollectionPoints,
     int OnlineCollectionPoints,
     int OfflineCollectionPoints,
     int LocalSourcedCollectionPoints,
     IReadOnlyCollection<CollectionDataRecordDto> LatestRecords,
-    IReadOnlyCollection<CollectionPointDto> CollectionPoints,
-    IReadOnlyCollection<SprintLaneDto>? SprintLanes = null,
-    IReadOnlyCollection<MemberAvatarDto>? ActiveMembers = null);
-
-public sealed record SprintLaneDto(
-    string Title,
-    string Summary,
-    IReadOnlyCollection<SprintTaskCardDto> Tasks);
-
-public sealed record SprintTaskCardDto(
-    string Title,
-    string Description,
-    string Stage,
-    string Tag,
-    string TagBackground,
-    string TagForeground,
-    string Ticket,
-    string Metric,
-    string AccentBrush,
-    int Progress,
-    string AssigneeInitials,
-    string OwnerName,
-    string OwnerRole,
-    IReadOnlyCollection<InspectorMetricDto> InspectorMetrics,
-    IReadOnlyCollection<ActivityLogDto> ActivityLogs);
-
-public sealed record MemberAvatarDto(string Initials, string AccentBrush);
-
-public sealed record InspectorMetricDto(string Label, string Value, string AccentBrush);
-
-public sealed record ActivityLogDto(string Time, string Message, string AccentBrush);
+    IReadOnlyCollection<CollectionPointDto> CollectionPoints);

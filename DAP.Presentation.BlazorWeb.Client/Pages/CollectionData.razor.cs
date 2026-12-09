@@ -1,3 +1,4 @@
+using DAP.Core.Shared.Catalog;
 using DAP.Core.Shared.Contracts;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
@@ -19,8 +20,13 @@ public partial class CollectionData
     private static readonly int[] LimitOptions = [50, 100, 200, 500];
 
     [Inject] private IPlatformApiClient PlatformApiClient { get; set; } = null!;
+    [Inject] private NavigationManager Navigation { get; set; } = null!;
 
     private CollectionDataRecordDto[] _records = [];
+    private CollectionDataRecordDto? _historyPoint;
+    private string? _domainCode;
+    private int _scopeVersion;
+    private bool _showRecent;
 
     /// <summary>
     /// 当前返回条数。
@@ -69,8 +75,26 @@ public partial class CollectionData
         ? "--"
         : FormatCollectedAt(Records[0].CollectedAt);
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
+        string path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/');
+        string domain = path.ToLowerInvariant() switch
+        {
+            "printing-collection-data" => AuthorizationCatalog.BanknotePrintingDomain,
+            "energy-collection-data" => AuthorizationCatalog.EnergyDomain,
+            _ => AuthorizationCatalog.BanknotePaperDomain
+        };
+        if (_domainCode == domain)
+        {
+            return;
+        }
+
+        _scopeVersion++;
+        _domainCode = domain;
+        _historyPoint = null;
+        _records = [];
+        _lastUpdatedAt = null;
+        _isRefreshing = false;
         await LoadAsync();
     }
 
@@ -83,7 +107,7 @@ public partial class CollectionData
     }
 
     /// <summary>
-    /// 定时刷新：不换遮罩、不清表格，失败只出一条警告提示。
+    /// 定时刷新不换遮罩；临时故障保留读数，权限被拒则清空。
     /// </summary>
     private Task RefreshSilentlyAsync()
     {
@@ -93,6 +117,7 @@ public partial class CollectionData
     /// <param name="silent">true 表示定时触发的静默刷新。</param>
     private async Task LoadInternalAsync(bool silent)
     {
+        int scopeVersion = _scopeVersion;
         // 首载未结束时定时器可能已经跑到第一拍：两个请求并行会互相覆盖结果。
         if (silent && (_isLoading || _isRefreshing))
         {
@@ -112,8 +137,12 @@ public partial class CollectionData
         try
         {
             IReadOnlyList<CollectionDataRecordDto> records =
-                await PlatformApiClient.GetCollectionDataAsync(_limit);
+                await PlatformApiClient.GetCollectionDataAsync(_limit, domainCode: _domainCode, recent: _showRecent);
 
+            if (scopeVersion != _scopeVersion)
+            {
+                return;
+            }
             _records = records
                 .OrderByDescending(item => item.CollectedAt)
                 .ToArray();
@@ -123,34 +152,69 @@ public partial class CollectionData
         }
         catch (Exception ex)
         {
-            // 静默刷新失败保留上一批记录：定时器跑在用户没操作的时刻，
-            // 一次瞬时抖动把现场读数清空比展示略旧的数据糟糕得多。
-            _message = silent
-                ? $"自动刷新未成功，表格仍显示上次加载的记录：{UserFacingErrors.Describe(ex)}"
-                : $"采集记录加载失败：{UserFacingErrors.Describe(ex)}";
-            _messageSeverity = silent ? Severity.Warning : Severity.Error;
-
-            if (!silent)
+            if (scopeVersion != _scopeVersion)
             {
-                _records = [];
+                return;
             }
+
+            ApplyLoadFailure(ex, silent);
         }
         finally
         {
-            if (silent)
+            if (scopeVersion == _scopeVersion && silent)
             {
                 _isRefreshing = false;
             }
-            else
+            else if (scopeVersion == _scopeVersion)
             {
                 _isLoading = false;
             }
         }
     }
 
+    private void ApplyLoadFailure(Exception exception, bool silent)
+    {
+        bool denied = exception is CollectionDataAccessException;
+        bool keepRecords = silent && !denied && Records.Length > 0;
+        string reason = UserFacingErrors.Describe(exception);
+        _message = denied ? reason : keepRecords
+            ? $"自动刷新失败，暂显示上次记录：{reason}"
+            : $"采集记录加载失败：{reason}";
+        _messageSeverity = denied || keepRecords ? Severity.Warning : Severity.Error;
+
+        if (!keepRecords)
+        {
+            _records = [];
+            _lastUpdatedAt = null;
+        }
+    }
+
+    private async Task CloseHistoryAsync()
+    {
+        _scopeVersion++;
+        _isRefreshing = false;
+        _historyPoint = null;
+        _records = [];
+        _lastUpdatedAt = null;
+        await LoadAsync();
+    }
+
     private async Task OnLimitChangedAsync(int value)
     {
         _limit = value;
+        await LoadAsync();
+    }
+
+    private async Task SetRecentAsync(bool recent)
+    {
+        if (_showRecent == recent)
+        {
+            return;
+        }
+
+        _showRecent = recent;
+        _records = [];
+        _lastUpdatedAt = null;
         await LoadAsync();
     }
 

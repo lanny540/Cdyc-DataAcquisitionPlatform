@@ -1,10 +1,14 @@
 using System.Globalization;
+using System.Diagnostics.Metrics;
 using System.Text.Json;
 using DAP.Core.Domain.Entities;
 using DAP.Core.Domain.Services;
 using DAP.Core.Shared.Catalog;
 using DAP.Core.Shared.Contracts;
+using DAP.Infrastructure.DataAccess.Persistence;
 using DAP.Infrastructure.DataAccess.Repositories;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace DAP.Presentation.BlazorWeb.Services;
 
@@ -31,10 +35,19 @@ public sealed class ManagedDataExecutionService(
     IManagedDataDefinitionRepository managedDataDefinitionRepository,
     IHistoryApiProxyService historyApiProxyService,
     IDataAcquisitionPlatformService platformService,
-    CollectionPointStateSynchronizer collectionPoints,
     IAcquisitionServerConnectionResolver serverConnectionResolver,
-    ILogger<ManagedDataExecutionService> logger) : IManagedDataExecutionService
+    ILogger<ManagedDataExecutionService> logger,
+    DataAcquisitionPlatformDbContext db,
+    TimeProvider? timeProvider = null,
+    IOptions<ManagedDataSchedulerOptions>? schedulerOptions = null) : IManagedDataExecutionService
 {
+    private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
+    private const int RawPageSize = 100;
+    private const int MaxRawPages = 32;
+    private static readonly Meter Meter = new("DAP.Collection");
+    private static readonly Counter<int> InsertedSamples = Meter.CreateCounter<int>("dap.collection.raw.inserted");
+    private static readonly Histogram<double> RawLag = Meter.CreateHistogram<double>("dap.collection.raw.lag", "s");
+
     public async Task<ManagedDataExecutionResultDto> DebugReadAsync(Guid id,
         CancellationToken cancellationToken = default)
     {
@@ -46,7 +59,7 @@ public sealed class ManagedDataExecutionService(
         CancellationToken cancellationToken = default)
     {
         ManagedDataDefinition definition = await GetDefinitionAsync(id, cancellationToken);
-        if (!definition.IsEnabled)
+        if (!definition.IsEnabled || definition.CollectionPointId is null)
         {
             return CreateFailureResult(
                 definition,
@@ -54,7 +67,7 @@ public sealed class ManagedDataExecutionService(
                 definition.AcquisitionType,
                 definition.ConnectionAddress,
                 "{}",
-                "当前数据定义已停用，无法执行采集入库。");
+                definition.IsEnabled ? "采集节点尚未绑定点位，无法执行采集入库。" : "当前数据定义已停用，无法执行采集入库。");
         }
 
         return await ExecuteReadAsync(definition, "Collect", true, cancellationToken);
@@ -81,7 +94,7 @@ public sealed class ManagedDataExecutionService(
                     $"采集方式 {definition.AcquisitionType} 的执行器暂未实现。")
             };
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             // 上游 HttpClient 超时会以 TaskCanceledException 抛出，
             // 直接透传会把 "A task was canceled" 这类框架文案暴露到界面。
@@ -94,7 +107,12 @@ public sealed class ManagedDataExecutionService(
                 "{}",
                 "采集服务器响应超时，请检查网络连通性或调大超时配置。");
         }
-        catch (Exception ex)
+        catch (CollectionDataRejectedException ex)
+        {
+            return CreateFailureResult(
+                definition, executionMode, definition.AcquisitionType, definition.ConnectionAddress, "{}", ex.UserMessage);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // 兜底分支绝不透传 ex.Message：网络类异常的原始文案是英文框架消息，
             // 还可能顺带泄漏内网地址。中文结论给界面，细节只进日志。
@@ -119,8 +137,21 @@ public sealed class ManagedDataExecutionService(
     {
         Dictionary<string, string> configuration = ParseConfiguration(definition.ConfigurationJson);
         string queryMode = GetValueOrDefault(configuration, "queryMode", "CurrentValue");
-        HistoryApiConnectionOptions connectionOptions =
-            await ResolveHistorianConnectionOptionsAsync(definition, cancellationToken);
+        ServerConnectionSettings? settings = definition.ServerConnectionId is { } serverId
+            ? await serverConnectionResolver.ResolveAsync(serverId, AcquisitionServerCatalog.Historian, cancellationToken)
+            : null;
+
+        if (settings is null)
+        {
+            return CreateFailureResult(definition, executionMode, definition.AcquisitionType,
+                definition.ConnectionAddress, "{}", "节点未绑定可用的 GE Historian 服务器，请检查绑定与启用状态。");
+        }
+
+        HistoryApiConnectionOptions connectionOptions = settings.ToHistorianOptions();
+        if (persistRecord && queryMode == "Raw")
+        {
+            return await CollectRawWindowAsync(definition, settings, cancellationToken);
+        }
 
         HistoryApiQueryResponse response = queryMode switch
         {
@@ -154,7 +185,8 @@ public sealed class ManagedDataExecutionService(
                 response.ErrorMessage ?? "上游接口调用失败。");
         }
 
-        ParsedHistorianValue? sample = TryExtractHistorianValue(response.PayloadJson, definition.Identifier);
+        ParsedHistorianValue? sample = ExtractSamples(response.PayloadJson, definition.Identifier)
+            .OrderByDescending(sample => sample.SampledAt).FirstOrDefault();
         if (sample is null)
         {
             return CreateFailureResult(
@@ -171,29 +203,15 @@ public sealed class ManagedDataExecutionService(
 
         if (persistRecord)
         {
-            // 采集点状态属于数据面：后台调度器没有操作者，不能走需要配置权限点的
-            // UpsertCollectionPointAsync（那条路径会被 ServiceAuditGuard 拒绝）。
-            await collectionPoints.SyncAsync(
-                definition.Code,
-                definition.Name,
-                definition.AcquisitionType,
-                definition.ConnectionAddress,
-                definition.IsEnabled,
-                "在线",
-                null,
-                DateTimeOffset.UtcNow,
-                cancellationToken);
+            if (sample.SampledAt is not { } sampledAt)
+            {
+                return CreateFailureResult(definition, executionMode, response.QueryType, response.RequestUrl,
+                    response.PayloadJson, "上游样本缺少有效的源时间，未入库。");
+            }
 
-            savedRecord = await platformService.IngestCollectionDataAsync(
-                new IngestCollectionDataRequest(
-                    definition.Code,
-                    definition.Name,
-                    sample.Value,
-                    definition.Unit,
-                    sample.SampledAt ?? DateTimeOffset.UtcNow),
-                cancellationToken);
+            savedRecord = await SaveAsync(definition, sample.Value, sampledAt, cancellationToken);
 
-            statusMessage = $"采集成功，已入库数值 {sample.Value.ToString(CultureInfo.InvariantCulture)}。";
+            statusMessage = $"采集成功，库中样本值为 {savedRecord.Value.ToString(CultureInfo.InvariantCulture)}。";
         }
 
         return new ManagedDataExecutionResultDto(
@@ -214,6 +232,135 @@ public sealed class ManagedDataExecutionService(
             DateTimeOffset.UtcNow,
             savedRecord);
     }
+
+    private async Task<ManagedDataExecutionResultDto> CollectRawWindowAsync(
+        ManagedDataDefinition definition, ServerConnectionSettings settings, CancellationToken cancellationToken)
+    {
+        HistoryApiConnectionOptions options = settings.ToHistorianOptions();
+        DateTimeOffset now = _clock.GetUtcNow().AddSeconds(-5);
+        now = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMillisecond));
+        DateTimeOffset start = definition.HistorianReadThrough ?? now.AddHours(-1);
+        int windowMinutes = Math.Clamp(schedulerOptions?.Value.RawWindowMinutes ?? 60, 1, 60);
+        DateTimeOffset windowEnd = start.AddMinutes(windowMinutes);
+        DateTimeOffset end = windowEnd < now ? windowEnd : now;
+        HistoryApiQueryResponse? response = null;
+        CollectionDataRecordDto? latest = null;
+        int count = 0;
+        int insertedCount = 0;
+        var seenTimes = new HashSet<DateTimeOffset>();
+
+        if (end <= start)
+        {
+            return Completed("没有新的原始数据窗口。");
+        }
+
+        if (definition.HistorianReadThrough is null)
+        {
+            int initialized = await ActiveDefinition().Where(item => item.HistorianReadThrough == null)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.HistorianReadThrough, start),
+                    cancellationToken);
+            if (initialized != 1)
+            {
+                return Failed("采集节点配置或进度已变更，本次未启动窗口。");
+            }
+        }
+
+        // 包含窗口终点，下一轮重读边界；样本唯一键负责去重。
+        // 不以短页判断结束，因为上游可能限制单页数量。
+        for (int page = 0; page < MaxRawPages; page++)
+        {
+            response = await historyApiProxyService.GetRawDataAsync(
+                new HistoryRawDataQueryRequest(definition.Identifier, start, end, count, RawPageSize),
+                options, cancellationToken);
+            if (!response.Success)
+            {
+                return Failed(response.ErrorMessage ?? "上游原始数据查询失败。");
+            }
+
+            IReadOnlyList<ParsedHistorianValue> samples = ExtractSamples(response.PayloadJson, definition.Identifier,
+                strict: true);
+            if (samples.Count == 0)
+            {
+                if (!IsEmptyRawPage(response.PayloadJson, definition.Identifier))
+                {
+                    return Failed("原始数据响应无法识别，采集进度未推进。");
+                }
+
+                await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+                int updated = await ActiveDefinition().Where(item => item.HistorianReadThrough == start)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.HistorianReadThrough, end),
+                        cancellationToken);
+                if (updated != 1)
+                {
+                    return Failed("采集节点配置或进度已变更，本次未推进进度。");
+                }
+
+                DateTimeOffset communicatedAt = _clock.GetUtcNow();
+                await db.CollectionPoints.Where(point => point.Id == definition.CollectionPointId && point.IsEnabled)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(point => point.CommunicationStatus, "在线")
+                        .SetProperty(point => point.LastError, (string?)null)
+                        .SetProperty(point => point.LastSuccessfulCommunicationAt, communicatedAt)
+                        .SetProperty(point => point.UpdatedAt, communicatedAt), cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                RawLag.Record(Math.Max(0, (_clock.GetUtcNow() - end).TotalSeconds));
+                return Completed($"原始数据窗口已同步，读取 {count} 条，新增 {insertedCount} 条。");
+            }
+
+            if (samples.Any(sample => sample.SampledAt is null || sample.SampledAt < start || sample.SampledAt > end))
+            {
+                return Failed("原始数据样本缺少有效源时间或超出查询窗口，采集进度未推进。");
+            }
+
+            if (!await ActiveDefinition().AnyAsync(cancellationToken))
+            {
+                return Failed("采集节点配置已变更，本次未推进进度。");
+            }
+
+            int seenCount = seenTimes.Count;
+            seenTimes.UnionWith(samples.Select(sample => sample.SampledAt!.Value));
+            if (seenTimes.Count == seenCount)
+            {
+                return Failed("原始数据分页没有取得新时间点，采集进度未推进。");
+            }
+
+            (CollectionDataRecordDto saved, int inserted) = await platformService.IngestManagedSamplesAsync(
+                definition.Id, samples.Select(sample => new IngestCollectionDataRequest(definition.Code,
+                    definition.Name, sample.Value, definition.Unit, sample.SampledAt!.Value)).ToArray(), cancellationToken);
+            if (latest is null || saved.CollectedAt > latest.CollectedAt)
+            {
+                latest = saved;
+            }
+
+            count += samples.Count;
+            insertedCount += inserted;
+            InsertedSamples.Add(inserted);
+        }
+
+        return Failed("原始数据窗口超过分页上限，采集进度未推进，请缩短原始数据查询窗口。");
+
+        IQueryable<ManagedDataDefinition> ActiveDefinition() => db.ManagedDataDefinitions.Where(item =>
+            item.Id == definition.Id && item.IsEnabled && item.CollectionPointId == definition.CollectionPointId &&
+            item.CollectionPoint!.IsEnabled &&
+            item.ServerConnectionId == definition.ServerConnectionId && item.ServerConnection!.IsEnabled &&
+            (settings.UpdatedAt == null || item.ServerConnection.UpdatedAt == settings.UpdatedAt) &&
+            item.AcquisitionType == definition.AcquisitionType && item.Identifier == definition.Identifier &&
+            item.UpdatedAt == definition.UpdatedAt);
+
+        ManagedDataExecutionResultDto Completed(string message) => new(
+            definition.Id, definition.Code, definition.Name, definition.AcquisitionType, "Collect", true,
+            response?.QueryType ?? "Raw", response?.RequestUrl ?? string.Empty, definition.Identifier,
+            latest?.Value, definition.Unit, latest?.CollectedAt, "{}", message, _clock.GetUtcNow(), latest,
+            HistoricalBacklogPending: end < now && end > start);
+
+        ManagedDataExecutionResultDto Failed(string message) => CreateFailureResult(
+            definition, "Collect", response?.QueryType ?? "Raw", response?.RequestUrl ?? string.Empty, "{}", message);
+    }
+
+    private Task<CollectionDataRecordDto> SaveAsync(ManagedDataDefinition definition, decimal value,
+        DateTimeOffset sampledAt, CancellationToken cancellationToken) =>
+        platformService.IngestCollectionDataAsync(
+            new IngestCollectionDataRequest(definition.Code, definition.Name, value, definition.Unit, sampledAt),
+            cancellationToken, managedDefinitionId: definition.Id);
 
     private async Task<HistoryApiQueryResponse> ExecuteHistorianCurrentOrRawFallbackAsync(
         ManagedDataDefinition definition,
@@ -277,68 +424,76 @@ public sealed class ManagedDataExecutionService(
         }
     }
 
-    private static ParsedHistorianValue? TryExtractHistorianValue(string payloadJson, string expectedIdentifier)
+    private static IReadOnlyList<ParsedHistorianValue> ExtractSamples(string payloadJson, string expectedIdentifier,
+        bool strict = false)
     {
         if (string.IsNullOrWhiteSpace(payloadJson))
         {
-            return null;
+            return [];
         }
 
         using JsonDocument document = JsonDocument.Parse(payloadJson);
-        return TryExtractHistorianValue(document.RootElement, expectedIdentifier);
+        return ExtractSamples(document.RootElement, expectedIdentifier, strict).ToArray();
     }
 
-    private static ParsedHistorianValue? TryExtractHistorianValue(JsonElement element, string expectedIdentifier)
+    private static IEnumerable<ParsedHistorianValue> ExtractSamples(JsonElement element, string expectedIdentifier,
+        bool strict)
     {
-        return element.ValueKind switch
+        if (element.ValueKind == JsonValueKind.Object)
         {
-            JsonValueKind.Object => TryExtractHistorianValueFromObject(element, expectedIdentifier),
-            JsonValueKind.Array => TryExtractHistorianValueFromChildren(element.EnumerateArray(), expectedIdentifier),
-            _ => null
-        };
-    }
-
-    private static ParsedHistorianValue? TryExtractHistorianValueFromObject(
-        JsonElement element,
-        string expectedIdentifier)
-    {
-        if (TryCreateSampleFromObject(element, expectedIdentifier, out ParsedHistorianValue? sample))
-        {
-            return sample;
-        }
-
-        return TryExtractHistorianValueFromChildren(
-            element.EnumerateObject().Select(static property => property.Value),
-            expectedIdentifier);
-    }
-
-    private static ParsedHistorianValue? TryExtractHistorianValueFromChildren(
-        IEnumerable<JsonElement> elements,
-        string expectedIdentifier)
-    {
-        foreach (JsonElement child in elements)
-        {
-            ParsedHistorianValue? nested = TryExtractHistorianValue(child, expectedIdentifier);
-            if (nested is not null)
+            if (!IdentifierMatches(element, expectedIdentifier))
             {
-                return nested;
+                if (strict)
+                {
+                    throw new CollectionDataRejectedException("原始数据响应中存在不匹配的点位，采集进度未推进。");
+                }
+
+                return [];
             }
+
+            if (TryCreateSampleFromObject(element, out ParsedHistorianValue? sample) && sample is not null)
+            {
+                return [sample];
+            }
+
+            if (strict && element.EnumerateObject().Any(property =>
+                    property.Name.Equals("value", StringComparison.OrdinalIgnoreCase) ||
+                    property.Name.Equals("currentValue", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new CollectionDataRejectedException("原始数据响应中存在无法解析的样本，采集进度未推进。");
+            }
+
+            return element.EnumerateObject().SelectMany(property => ExtractSamples(property.Value, expectedIdentifier, strict));
         }
 
-        return null;
+        return element.ValueKind == JsonValueKind.Array
+            ? element.EnumerateArray().SelectMany(child => ExtractSamples(child, expectedIdentifier, strict))
+            : [];
     }
+
+    private static bool IsEmptyRawPage(string payload, string expectedIdentifier)
+    {
+        using JsonDocument document = JsonDocument.Parse(payload);
+        return IsEmptyRawPage(document.RootElement, expectedIdentifier);
+    }
+
+    private static bool IsEmptyRawPage(JsonElement element, string expectedIdentifier) =>
+        element.ValueKind switch
+        {
+            JsonValueKind.Array => element.EnumerateArray().All(child => IsEmptyRawPage(child, expectedIdentifier)),
+            JsonValueKind.Object when IdentifierMatches(element, expectedIdentifier) =>
+                element.EnumerateObject().Any(property =>
+                    (property.Name.Equals("data", StringComparison.OrdinalIgnoreCase) ||
+                     property.Name.Equals("samples", StringComparison.OrdinalIgnoreCase)) &&
+                    IsEmptyRawPage(property.Value, expectedIdentifier)),
+            _ => false
+        };
 
     private static bool TryCreateSampleFromObject(
         JsonElement element,
-        string expectedIdentifier,
         out ParsedHistorianValue? sample)
     {
         sample = null;
-
-        if (!IdentifierMatches(element, expectedIdentifier))
-        {
-            return false;
-        }
 
         decimal? value = TryGetDecimalProperty(element, "value")
                          ?? TryGetDecimalProperty(element, "currentValue")
@@ -438,22 +593,6 @@ public sealed class ManagedDataExecutionService(
         return dictionary.TryGetValue(key, out string? value) && !string.IsNullOrWhiteSpace(value)
             ? value
             : fallback;
-    }
-
-    private async Task<HistoryApiConnectionOptions> ResolveHistorianConnectionOptionsAsync(
-        ManagedDataDefinition definition,
-        CancellationToken cancellationToken)
-    {
-        ServerConnectionSettings? settings = await serverConnectionResolver.ResolveAsync(
-            definition.ServerConnectionId, AcquisitionServerCatalog.Historian, cancellationToken);
-
-        if (settings is null)
-        {
-            throw new InvalidOperationException(
-                "未在采集服务器配置中找到可用的 GE Historian 服务器，请先在采集服务器页面新增并启用。");
-        }
-
-        return settings.ToHistorianOptions();
     }
 
     private static ManagedDataExecutionResultDto CreateFailureResult(

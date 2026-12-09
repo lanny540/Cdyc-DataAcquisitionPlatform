@@ -322,7 +322,7 @@
                                     <MudStack Spacing="0">
                                         <MudText Typo="Typo.h6" Class="platform-card-title">历史趋势</MudText>
                                         <MudText Typo="Typo.body2" Class="platform-card-description">
-                                            最近采样值的变化趋势。
+                                            根据已入库样本生成，不受业务域共享配置影响。
                                         </MudText>
                                     </MudStack>
                                 </MudStack>
@@ -331,10 +331,22 @@
                                 </MudChip>
                             </MudStack>
 
-                            @if (HistoryTrendRecords.Length == 0)
+                            @if (_details.CollectionPoint is null)
+                            {
+                                <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined">
+                                    节点尚未绑定采集点，无法生成历史趋势。请先在节点配置中核对绑定。
+                                </MudAlert>
+                            }
+                            else if (HistoryTrendRecords.Length == 0)
                             {
                                 <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
-                                    当前节点还没有历史采集数据。可以先执行“立即采集”，随后这里会展示趋势图和历史记录。
+                                    点位已绑定，但暂无入库记录。请核对节点和点位的启停状态，以及最近采集是否成功。
+                                </MudAlert>
+                            }
+                            else if (HistoryTrendRecords.Length == 1)
+                            {
+                                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
+                                    目前只有一条入库记录，可在下方查看；至少两条记录才能绘制趋势。
                                 </MudAlert>
                             }
                             else

@@ -34,15 +34,45 @@ public sealed class PlatformApiClient(HttpClient httpClient) : IPlatformApiClien
 
     public async Task<IReadOnlyList<CollectionDataRecordDto>> GetCollectionDataAsync(
         int limit = 100,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? domainCode = null,
+        bool recent = false)
     {
         int effectiveLimit = Math.Clamp(limit, 1, 500);
-        IReadOnlyList<CollectionDataRecordDto>? records =
-            await httpClient.GetFromJsonAsync<IReadOnlyList<CollectionDataRecordDto>>(
-                $"/api/collection-data?limit={effectiveLimit}",
-                cancellationToken);
+        string url = $"/api/collection-data?limit={effectiveLimit}" + (recent ? "&recent=true" : string.Empty);
+        if (!string.IsNullOrWhiteSpace(domainCode))
+        {
+            url += $"&domain={Uri.EscapeDataString(domainCode.Trim())}";
+        }
 
-        return records ?? [];
+        return await ReadCollectionAsync<IReadOnlyList<CollectionDataRecordDto>>(url, cancellationToken) ?? [];
+    }
+
+    public async Task<CollectionHistoryPage> GetCollectionHistoryAsync(CollectionHistoryQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        string url = FormattableString.Invariant($"/api/collection-data/history?pointId={query.PointId:D}&page={query.Page}")
+            + "&from=" + Uri.EscapeDataString(query.From.ToString("O"))
+            + "&to=" + Uri.EscapeDataString(query.To.ToString("O"));
+        if (!string.IsNullOrWhiteSpace(query.DomainCode))
+        {
+            url += "&domain=" + Uri.EscapeDataString(query.DomainCode);
+        }
+
+        return await ReadCollectionAsync<CollectionHistoryPage>(url, cancellationToken)
+            ?? throw new InvalidOperationException("服务端未返回采集历史。");
+    }
+
+    private async Task<T?> ReadCollectionAsync<T>(string url, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await httpClient.GetFromJsonAsync<T>(url, cancellationToken);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            throw new CollectionDataAccessException(sessionExpired: ex.StatusCode == HttpStatusCode.Unauthorized);
+        }
     }
 
     public async Task<CollectionPointDto> UpsertCollectionPointAsync(CollectionPointUpsertRequest request,

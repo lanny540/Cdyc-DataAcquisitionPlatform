@@ -1,0 +1,63 @@
+<MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap">
+        <MudStack Spacing="0">
+            <MudText Typo="Typo.h4">点位采集历史</MudText>
+            @if (!_busy && _result is not null)
+            {
+                <MudText Typo="Typo.body2">@Point.CollectionPointName（@Point.CollectionPointCode）</MudText>
+            }
+        </MudStack>
+        <MudButton Color="Color.Secondary" Variant="Variant.Text" OnClick="Close">返回实时数据</MudButton>
+    </MudStack>
+</MudPaper>
+
+<MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-info pa-4" Elevation="0">
+    <MudStack Spacing="2">
+        <MudStack Row="true" AlignItems="AlignItems.End" Wrap="Wrap.Wrap" Spacing="2">
+            <MudDatePicker Label="起始日期" @bind-Date="_startDate" Margin="Margin.Dense"
+                           Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Disabled="_busy"/>
+            <MudDatePicker Label="结束日期" @bind-Date="_endDate" Margin="Margin.Dense"
+                           Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Disabled="_busy"/>
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SearchAsync" Disabled="_busy">查询</MudButton>
+        </MudStack>
+        <MudText Typo="Typo.caption">日期按北京时间，包含结束日；单次最多 31 天。</MudText>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined">@_error</MudAlert>
+        }
+        @if (_busy)
+        {
+            <MudProgressLinear Color="Color.Info" Indeterminate="true"/>
+        }
+        else if (_result is { TotalCount: > 0 } result)
+        {
+            <MudText Typo="Typo.body2">@($"共 {result.TotalCount} 条 · 第 {_query?.Page} 页")</MudText>
+            <MudTable Items="result.Records" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm"
+                      RowsPerPage="@CollectionHistoryQuery.PageSize" Class="platform-data-table">
+                <HeaderContent>
+                    <MudTh>采集时间（北京时间）</MudTh>
+                    <MudTh>指标名称</MudTh>
+                    <MudTh>数值</MudTh>
+                    <MudTh>单位</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="采集时间">@FormatTime(context.CollectedAt)</MudTd>
+                    <MudTd DataLabel="指标名称">@context.MetricName</MudTd>
+                    <MudTd DataLabel="数值">@context.Value.ToString("0.####")</MudTd>
+                    <MudTd DataLabel="单位">@context.Unit</MudTd>
+                </RowTemplate>
+            </MudTable>
+            <MudPagination Count="@TotalPages" Selected="@(_query?.Page ?? 1)" SelectedChanged="ChangePageAsync"/>
+        }
+        else if (_result is not null)
+        {
+            <div class="platform-empty-state">
+                <span class="platform-empty-icon">
+                    <MudIcon Icon="@Icons.Material.Filled.SensorsOff" Size="Size.Large"/>
+                </span>
+                <MudText Typo="Typo.subtitle2">所选日期内没有采集记录</MudText>
+                <MudText Typo="Typo.body2" Class="platform-empty-hint">可调整起止日期后重新查询。</MudText>
+            </div>
+        }
+    </MudStack>
+</MudPaper>

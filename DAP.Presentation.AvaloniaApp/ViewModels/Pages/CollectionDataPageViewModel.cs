@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using DAP.Clients;
 using DAP.Core.Shared.Contracts;
 using DAP.Presentation.AvaloniaApp.Common;
 using DAP.Presentation.AvaloniaApp.Navigation;
@@ -64,7 +65,7 @@ public sealed partial class CollectionDataPageViewModel : PageViewModelBase
     public override string Title => "实时采集数据";
 
     /// <inheritdoc />
-    public override string Description => "按采集时间倒序展示最新入库记录，用于核对现场读数。";
+    public override string Description => "每个可见点位指标展示一条最新值，通信状态与数据新鲜度独立显示。";
 
     /// <inheritdoc />
     public override string Accent => "info";
@@ -89,6 +90,8 @@ public sealed partial class CollectionDataPageViewModel : PageViewModelBase
     /// 返回条数。
     /// </summary>
     [ObservableProperty] private int _limit = 100;
+
+    [ObservableProperty] private bool _showRecent;
 
     /// <summary>
     /// 是否自动刷新。
@@ -151,6 +154,13 @@ public sealed partial class CollectionDataPageViewModel : PageViewModelBase
         _ = ReloadAsync();
     }
 
+    partial void OnShowRecentChanged(bool value)
+    {
+        Rows.Clear();
+        HasData = false;
+        _ = ReloadAsync();
+    }
+
     /// <summary>
     /// 开关变化后启停定时器。
     /// </summary>
@@ -176,17 +186,32 @@ public sealed partial class CollectionDataPageViewModel : PageViewModelBase
     /// <inheritdoc />
     protected override async Task LoadCoreAsync()
     {
-        IReadOnlyList<CollectionDataRecordDto> records = await _session.Api.GetCollectionDataAsync(Limit);
+        IReadOnlyList<CollectionDataRecordDto> records;
+        try
+        {
+            records = await _session.Api.GetCollectionDataAsync(Limit, recent: ShowRecent);
+        }
+        catch (CollectionDataAccessException)
+        {
+            Rows.Clear();
+            HasData = false;
+            SummaryText = "采集数据暂不可查看";
+            throw;
+        }
 
         List<CollectionRecordRowModel> rows = records
             .OrderByDescending(item => item.CollectedAt)
             .Select(item => new CollectionRecordRowModel(
                 item.CollectionPointCode,
-                item.CollectionPointName,
+                $"{item.CollectionPointName} · {item.OwnerDomainName ?? "未分配职能域"}",
                 item.MetricName,
                 MetricFormat.Value(item.Value),
                 item.Unit,
-                item.CollectedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss")))
+                FormatTime(item.CollectedAt),
+                ShowRecent ? "不适用" : item.IsStale ? "数据陈旧" : "数据及时",
+                item.IsStale,
+                $"{item.CommunicationStatus ?? "未知"} · {FormatTime(item.LastSuccessfulCommunicationAt)}",
+                FormatTime(item.InsertedAt)))
             .ToList();
 
         // 增量同步而不是清空重填：自动刷新时表格不会闪、滚动位置也不会被打回顶部。
@@ -194,11 +219,14 @@ public sealed partial class CollectionDataPageViewModel : PageViewModelBase
 
         HasData = rows.Count > 0;
         SummaryText = rows.Count == 0
-            ? "暂无采集记录"
+            ? "暂无可展示的采集记录"
             : $"共 {rows.Count} 条记录，最新一条采集于 {rows[0].CollectedAt}";
 
         RestartCountdown();
     }
+
+    private static string FormatTime(DateTimeOffset? time) =>
+        time?.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss") ?? "未记录";
 
     /// <summary>
     /// 按当前状态启停定时器。页面不可见时绝不运行，否则会在后台持续请求接口。

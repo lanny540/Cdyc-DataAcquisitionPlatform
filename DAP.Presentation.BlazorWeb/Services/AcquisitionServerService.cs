@@ -171,6 +171,7 @@ public sealed class AcquisitionServerService(
             ? $"{descriptor.DisplayName} {address}"
             : request.DisplayName.Trim();
         string configurationJson = SerializeConfiguration(configuration);
+        bool resetHistorianProgress = false;
 
         if (existing is null)
         {
@@ -193,6 +194,15 @@ public sealed class AcquisitionServerService(
         }
         else
         {
+            if (serverType == AcquisitionServerCatalog.Historian)
+            {
+                var previous = AcquisitionServerCatalog.MergeWithDefaults(serverType,
+                    ParseConfiguration(existing.ConfigurationJson));
+                resetHistorianProgress = existing.Address != address || existing.AcquisitionType != serverType ||
+                    previous.GetValueOrDefault("rawDataPathPrefix") != configuration.GetValueOrDefault("rawDataPathPrefix") ||
+                    previous.GetValueOrDefault("useMockResponses") != configuration.GetValueOrDefault("useMockResponses");
+            }
+
             existing.DisplayName = displayName;
             existing.AcquisitionType = serverType;
             existing.Address = address;
@@ -202,10 +212,9 @@ public sealed class AcquisitionServerService(
             existing.UpdatedAt = now;
         }
 
+        // 换源与节点进度重置一起保存，避免新源接着旧源的窗口继续采集。
+        await SyncRelatedNodesAsync(existing, resetHistorianProgress, cancellationToken);
         await SaveChangesAsync(existing.Code, cancellationToken);
-
-        // 地址或类型变化后，同步刷新引用该服务器的节点连接地址。
-        await SyncRelatedNodesAsync(existing, cancellationToken);
 
         int nodeCount = await dbContext.ManagedDataDefinitions
             .AsNoTracking()
@@ -334,11 +343,12 @@ public sealed class AcquisitionServerService(
         }
     }
 
-    private async Task SyncRelatedNodesAsync(ServerConnection server, CancellationToken cancellationToken)
+    private async Task SyncRelatedNodesAsync(ServerConnection server, bool resetHistorianProgress,
+        CancellationToken cancellationToken)
     {
         List<ManagedDataDefinition> nodes = await dbContext.ManagedDataDefinitions
             .Where(item => item.ServerConnectionId == server.Id &&
-                           item.ConnectionAddress != server.Address)
+                           (resetHistorianProgress || item.ConnectionAddress != server.Address))
             .ToListAsync(cancellationToken);
 
         if (nodes.Count == 0)
@@ -349,9 +359,12 @@ public sealed class AcquisitionServerService(
         foreach (ManagedDataDefinition node in nodes)
         {
             node.ConnectionAddress = server.Address;
+            if (resetHistorianProgress)
+            {
+                node.HistorianReadThrough = null;
+                node.UpdatedAt = server.UpdatedAt;
+            }
         }
-
-        await dbContext.SaveChangesAsync(cancellationToken);
     }
 
     private async Task<Dictionary<Guid, int>> GetNodeCountsAsync(CancellationToken cancellationToken)

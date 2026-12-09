@@ -93,10 +93,16 @@ public interface IDataAcquisitionPlatformService
     /// </summary>
     /// <param name="request">采集数据请求。</param>
     /// <param name="cancellationToken">取消令牌。</param>
+    /// <param name="managedDefinitionId">内部采集节点标识；外部上报不传，按点位编码定位。</param>
     /// <returns>写入后的数据记录。</returns>
     Task<CollectionDataRecordDto> IngestCollectionDataAsync(
         IngestCollectionDataRequest request,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        Guid? managedDefinitionId = null);
+
+    Task<(CollectionDataRecordDto Latest, int Inserted)> IngestManagedSamplesAsync(
+        Guid definitionId, IReadOnlyList<IngestCollectionDataRequest> samples, CancellationToken cancellationToken)
+        => throw new NotSupportedException();
 
     /// <summary>
     /// 将客户端本地配置同步到服务端。

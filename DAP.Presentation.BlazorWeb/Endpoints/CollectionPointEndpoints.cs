@@ -1,6 +1,7 @@
 using DAP.Core.Domain.Services;
 using DAP.Core.Shared.Contracts;
 using DAP.Presentation.BlazorWeb.Security;
+using DAP.Presentation.BlazorWeb.Services;
 
 namespace DAP.Presentation.BlazorWeb.Endpoints;
 
@@ -31,17 +32,30 @@ public static class CollectionPointEndpoints
         pointGroup.MapPost(
                 "/",
                 async (CollectionPointUpsertRequest request, IDataAcquisitionPlatformService platformService,
-                    CancellationToken cancellationToken) =>
+                    CollectionDataAccessService dataAccess, CancellationToken cancellationToken) =>
                 {
+                    await dataAccess.EnsurePlatformAdminAsync(cancellationToken);
                     IResult? validationError = ValidateCollectionPointRequest(request);
                     if (validationError is not null)
                     {
                         return validationError;
                     }
 
-                    CollectionPointDto savedPoint =
-                        await platformService.UpsertCollectionPointAsync(request, cancellationToken);
-                    return Results.Ok(savedPoint);
+                    try
+                    {
+                        return Results.Ok(await platformService.UpsertCollectionPointAsync(request, cancellationToken));
+                    }
+                    catch (InvalidCollectionPointDomainException)
+                    {
+                        return Results.ValidationProblem(new Dictionary<string, string[]>
+                        {
+                            ["Domains"] = [InvalidCollectionPointDomainException.Reason]
+                        });
+                    }
+                    catch (CollectionPointConflictException conflict)
+                    {
+                        return Results.Conflict(new { message = conflict.Reason });
+                    }
                 })
             .WithName("UpsertCollectionPoint");
 
@@ -49,8 +63,15 @@ public static class CollectionPointEndpoints
                 "/{id:guid}",
                 async (Guid id, IDataAcquisitionPlatformService platformService, CancellationToken cancellationToken) =>
                 {
-                    bool deleted = await platformService.DeleteCollectionPointAsync(id, cancellationToken);
-                    return deleted ? Results.NoContent() : Results.NotFound();
+                    try
+                    {
+                        return await platformService.DeleteCollectionPointAsync(id, cancellationToken)
+                            ? Results.NoContent() : Results.NotFound();
+                    }
+                    catch (CollectionPointConflictException conflict)
+                    {
+                        return Results.Conflict(new { message = conflict.Reason });
+                    }
                 })
             .WithName("DeleteCollectionPoint");
 

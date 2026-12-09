@@ -92,7 +92,8 @@ public sealed class HistoryApiProxyService(
             requestUri,
             connectionOptions,
             tagName,
-            cancellationToken);
+            cancellationToken,
+            request);
     }
 
     private async Task<HistoryApiQueryResponse> SendAuthorizedGetAsync(
@@ -100,14 +101,15 @@ public sealed class HistoryApiProxyService(
         string requestUri,
         HistoryApiConnectionOptions connectionOptions,
         string requestedTagNames,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        HistoryRawDataQueryRequest? rawRequest = null)
     {
         string resolvedBaseAddress = connectionOptions.BaseAddress?.Trim() ?? string.Empty;
         bool useMockResponses = connectionOptions.UseMockResponses ?? _runtimeOptions.UseMockResponses;
 
         if (useMockResponses)
         {
-            return CreateMockResponse(queryType, requestUri, resolvedBaseAddress, requestedTagNames);
+            return CreateMockResponse(queryType, requestUri, resolvedBaseAddress, requestedTagNames, rawRequest);
         }
 
         // 提到 try 之外，便于 catch 区分「自身超时」与「调用方取消」。
@@ -223,16 +225,19 @@ public sealed class HistoryApiProxyService(
         string queryType,
         string requestUri,
         string resolvedBaseAddress,
-        string requestedTagNames)
+        string requestedTagNames,
+        HistoryRawDataQueryRequest? rawRequest)
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
         decimal currentValue = 12.10m + (now.Second % 17 * 0.07m);
         decimal midValue = currentValue - 0.11m;
         decimal earlyValue = currentValue - 0.24m;
         string[] requestedTags = ResolveRequestedTags(requestedTagNames);
-        MockHistorySample[] payloadSamples = queryType == "时间段原始数据"
+        MockHistorySample[] payloadSamples = rawRequest is not null
             ? requestedTags
-                .SelectMany(tagName => CreateRawMockSamples(tagName, now, earlyValue, midValue, currentValue))
+                .SelectMany(tagName => CreateRawMockSamples(tagName, rawRequest.EndTime, earlyValue, midValue, currentValue))
+                .Where(sample => DateTimeOffset.Parse(sample.timestamp, CultureInfo.InvariantCulture) >= rawRequest.StartTime)
+                .Skip(rawRequest.StartIndex).Take(rawRequest.Count)
                 .ToArray()
             : requestedTags.Select((tagName, index) => new MockHistorySample(
                     tagName,

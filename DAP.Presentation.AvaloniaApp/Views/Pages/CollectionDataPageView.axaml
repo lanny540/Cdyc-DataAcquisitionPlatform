@@ -16,6 +16,8 @@
           </StackPanel>
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <CheckBox Content="最近流水" IsChecked="{Binding ShowRecent}"
+                    IsEnabled="{Binding IsNotLoading}" VerticalAlignment="Bottom" />
           <StackPanel Spacing="3">
             <TextBlock Classes="field-label" Text="返回条数" />
             <ComboBox Classes="field" Width="110"
@@ -56,19 +58,39 @@
           <DataGridTextColumn Header="指标名称" Binding="{Binding MetricName}" Width="1.2*" />
           <DataGridTextColumn Header="数值" Binding="{Binding Value}" Width="110" />
           <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="90" />
-          <DataGridTextColumn Header="采集时间" Binding="{Binding CollectedAt}" Width="170" />
+          <DataGridTextColumn Header="源时间" Binding="{Binding CollectedAt}" Width="170" />
+          <DataGridTemplateColumn Header="数据状态" Width="100">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate x:DataType="vm:CollectionRecordRowModel">
+                <Grid Margin="8,0">
+                  <TextBlock Classes="table-cell" Text="{Binding Freshness}" IsVisible="{Binding IsStale}"
+                             Foreground="{DynamicResource DapWarningStrongBrush}" />
+                  <TextBlock Classes="table-cell" Text="{Binding Freshness}" IsVisible="{Binding !IsStale}"
+                             Foreground="{DynamicResource DapInfoStrongBrush}" />
+                </Grid>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTextColumn Header="通信状态 / 最近成功" Binding="{Binding Communication}" Width="210" />
+          <DataGridTextColumn Header="此值入库" Binding="{Binding InsertedAt}" Width="170" />
         </DataGrid.Columns>
       </DataGrid>
     </Border>
 
-    <Border Grid.Row="2" Classes="empty-state" Background="{DynamicResource DapSurfaceBrush}"
-            IsVisible="{Binding !HasData}">
+    <Border Grid.Row="2" Classes="empty-state" Background="{DynamicResource DapSurfaceBrush}">
+      <Border.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="!HasData" />
+          <Binding Path="!HasMessage" />
+          <Binding Path="!IsLoading" />
+        </MultiBinding>
+      </Border.IsVisible>
       <StackPanel Spacing="8" HorizontalAlignment="Center">
         <PathIcon Data="{Binding HeaderIcon}" Width="34" Height="34"
                   Foreground="{DynamicResource DapInfoStrongBrush}" />
-        <TextBlock Classes="empty-title" Text="暂无采集记录" HorizontalAlignment="Center" />
-        <TextBlock Classes="empty-text"
-                   Text="服务端尚未收到任何采集上报。请确认采集服务器与点位配置已启用。" />
+        <TextBlock Classes="empty-title" Text="暂无可展示的采集记录" HorizontalAlignment="Center" />
+        <TextBlock Classes="empty-text" TextWrapping="Wrap"
+                   Text="仅展示已获授权且已入库的数据。预期点位未出现时，请联系管理员核对归属、共享和入库状态。" />
       </StackPanel>
     </Border>
   </Grid>

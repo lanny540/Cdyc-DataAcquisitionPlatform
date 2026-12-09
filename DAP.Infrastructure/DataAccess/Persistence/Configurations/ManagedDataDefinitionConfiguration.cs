@@ -9,6 +9,8 @@ namespace DAP.Infrastructure.DataAccess.Persistence.Configurations;
 /// </summary>
 public sealed class ManagedDataDefinitionConfiguration : IEntityTypeConfiguration<ManagedDataDefinition>
 {
+    internal const string PointForeignKey = "fk_managed_data_definitions_collection_points";
+
     /// <inheritdoc />
     public void Configure(EntityTypeBuilder<ManagedDataDefinition> builder)
     {
@@ -50,6 +52,8 @@ public sealed class ManagedDataDefinitionConfiguration : IEntityTypeConfiguratio
         builder.Property(item => item.ConnectionAddress).HasColumnName("connection_address").HasMaxLength(500)
             .IsRequired();
         builder.Property(item => item.ServerConnectionId).HasColumnName("server_connection_id");
+        builder.Property(item => item.CollectionPointId).HasColumnName("collection_point_id");
+        builder.Property(item => item.HistorianReadThrough).HasColumnName("historian_read_through");
         builder.Property(item => item.Identifier).HasColumnName("identifier").HasMaxLength(200).IsRequired();
         builder.Property(item => item.Department).HasColumnName("department").HasMaxLength(100).IsRequired();
         builder.Property(item => item.ProcessCode).HasColumnName("process_code").HasMaxLength(100).IsRequired();
@@ -84,6 +88,14 @@ public sealed class ManagedDataDefinitionConfiguration : IEntityTypeConfiguratio
 
         builder.HasIndex(item => item.ServerConnectionId)
             .HasDatabaseName("ix_managed_data_definitions_server_connection_id");
+
+        builder.HasIndex(item => item.CollectionPointId).IsUnique()
+            .HasDatabaseName("ux_managed_data_definitions_collection_point_id");
+
+        builder.HasOne(item => item.CollectionPoint).WithMany()
+            .HasForeignKey(item => item.CollectionPointId)
+            .HasConstraintName(PointForeignKey)
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(item => item.ServerConnection)
             .WithMany(connection => connection.DataDefinitions)

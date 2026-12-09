@@ -1,5 +1,11 @@
+using DAP.Core.Domain.Entities;
+using DAP.Core.Domain.Services;
 using DAP.Core.Shared.Contracts;
+using DAP.Infrastructure.DataAccess.Persistence;
+using DAP.Infrastructure.DataAccess.Repositories;
+using DAP.Infrastructure.DataAccess.Services;
 using DAP.Tests.UnitTests.TestDoubles;
+using Microsoft.EntityFrameworkCore;
 
 namespace DAP.Tests.UnitTests;
 
@@ -9,63 +15,60 @@ namespace DAP.Tests.UnitTests;
 public class CollectionPointServiceTests
 {
     [Fact]
-    public async Task UpsertCollectionPointAsync_ShouldCreateNewPoint()
+    public async Task DeleteCollectionPointAsync_RejectsHistoryAndActiveNodeButDeletesUnusedPoint()
     {
-        InMemoryDataAcquisitionPlatformService service = new();
+        using SqliteTestDatabase database = new();
+        using DataAcquisitionPlatformDbContext db = database.CreateContext();
+        DataAcquisitionPlatformService service = CreateService(db);
 
-        CollectionPointDto result = await service.UpsertCollectionPointAsync(new CollectionPointUpsertRequest(
-            null,
-            "MB-99",
-            "新增测试点",
-            "Modbus TCP",
-            "192.168.1.99:502",
-            true,
-            "Server"));
+        CollectionPointDto historical = await service.UpsertCollectionPointAsync(NewPoint("HISTORY"));
+        CollectionPointDto unused = await service.UpsertCollectionPointAsync(NewPoint("UNUSED"));
+        ManagedDataDefinitionDto node = await service.UpsertManagedDataDefinitionAsync(NewNode("BOUND"));
+        CollectionPoint bound = await db.CollectionPoints.SingleAsync(point => point.Code == node.Code);
+        await service.IngestCollectionDataAsync(new IngestCollectionDataRequest(
+            historical.Code, "流量", 1m, "t/h", DateTimeOffset.UtcNow));
 
-        IReadOnlyCollection<CollectionPointDto> points = await service.GetCollectionPointsAsync();
+        await Assert.ThrowsAsync<CollectionPointConflictException>(() => service.DeleteCollectionPointAsync(historical.Id));
+        await Assert.ThrowsAsync<CollectionPointConflictException>(() => service.DeleteCollectionPointAsync(bound.Id));
+        Assert.True(await service.DeleteCollectionPointAsync(unused.Id));
 
-        Assert.Contains(points, item => item.Code == result.Code && item.Name == "新增测试点");
+        Assert.Equal(2, await db.CollectionPoints.CountAsync());
+        Assert.Equal(historical.Id, (await db.CollectionDataRecords.SingleAsync()).CollectionPointId);
     }
 
     [Fact]
-    public async Task SyncLocalCollectionPointsAsync_ShouldMarkPointsAsLocalSource()
+    public async Task EditingNodePreservesPointSettingsAndCannotBeUnlinkedByEditingPointCode()
     {
-        InMemoryDataAcquisitionPlatformService service = new();
-        LocalCollectionPointDto localPoint = new(
-            Guid.NewGuid(),
-            "SYNC-01",
-            "客户端同步点",
-            "MQTT",
-            "mqtt://broker.local/sync/01",
-            true,
-            "待同步",
-            DateTimeOffset.UtcNow);
+        using SqliteTestDatabase database = new();
+        using DataAcquisitionPlatformDbContext db = database.CreateContext();
+        DataAcquisitionPlatformService service = CreateService(db);
+        BusinessDomain domain = new() { Id = Guid.NewGuid(), Code = "energy", Name = "能源" };
+        db.BusinessDomains.Add(domain);
+        await db.SaveChangesAsync();
 
-        SyncCollectionPointsResponse response =
-            await service.SyncLocalCollectionPointsAsync(new SyncCollectionPointsRequest([localPoint]));
-        IReadOnlyCollection<CollectionPointDto> points = await service.GetCollectionPointsAsync();
+        CollectionPointUpsertRequest point = NewPoint("BOUND") with { IsEnabled = false, SharedDomainIds = [domain.Id] };
+        CollectionPointDto saved = await service.UpsertCollectionPointAsync(point);
+        ManagedDataDefinitionDto node = await service.UpsertManagedDataDefinitionAsync(NewNode(saved.Code));
+        await Assert.ThrowsAsync<CollectionPointConflictException>(() =>
+            service.UpsertCollectionPointAsync(point with { Id = saved.Id, Code = "OTHER" }));
+        await service.UpsertManagedDataDefinitionAsync(NewNode("RENAMED") with { Id = node.Id });
 
-        Assert.Equal(1, response.CreatedCount);
-        Assert.Contains(points, item => item is { Code: "SYNC-01", Source: "Local" });
+        CollectionPoint stored = await db.CollectionPoints.Include(item => item.DomainShares).SingleAsync();
+        Assert.Equal(saved.Id, stored.Id);
+        Assert.Equal("RENAMED", stored.Code);
+        Assert.False(stored.IsEnabled);
+        Assert.Equal(saved.Name, stored.Name);
+        Assert.Equal(domain.Id, Assert.Single(stored.DomainShares).DomainId);
     }
 
-    [Fact]
-    public async Task DeleteCollectionPointAsync_ShouldRemoveExistingPoint()
-    {
-        InMemoryDataAcquisitionPlatformService service = new();
-        CollectionPointDto savedPoint = await service.UpsertCollectionPointAsync(new CollectionPointUpsertRequest(
-            null,
-            "DELETE-01",
-            "待删除点位",
-            "Modbus TCP",
-            "192.168.1.201:502",
-            true,
-            "Server"));
+    private static CollectionPointUpsertRequest NewPoint(string code) =>
+        new(null, code, "测试点位", "Historian API", "http://localhost/historian-rest-api", true, "Server");
 
-        bool deleted = await service.DeleteCollectionPointAsync(savedPoint.Id);
-        IReadOnlyCollection<CollectionPointDto> points = await service.GetCollectionPointsAsync();
+    private static ManagedDataDefinitionUpsertRequest NewNode(string code) =>
+        new(null, code, "节点显示名", "Historian API", "http://localhost/historian-rest-api", "tag1",
+            "工段", "A1", "蒸汽", "t/h", string.Empty, """{"tagName":"tag1"}""", "{}", 60, true);
 
-        Assert.True(deleted);
-        Assert.DoesNotContain(points, item => item.Id == savedPoint.Id);
-    }
+    private static DataAcquisitionPlatformService CreateService(DataAcquisitionPlatformDbContext db) =>
+        new(db, new PostgreSqlCollectionPointRepository(db), new PostgreSqlManagedDataDefinitionRepository(db),
+            new PostgreSqlCollectionDataRecordRepository(db), null!);
 }

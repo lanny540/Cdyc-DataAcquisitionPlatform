@@ -183,7 +183,11 @@ public static class NavigationCatalog
                 new NavGroup("采集运行",
                 [
                     new NavItem("实时采集数据", "/collection-data", Icons.Material.Filled.Sensors, AccentInfo,
-                        "collection-data")
+                        "collection-data"),
+                    new NavItem("实时采集数据", "/printing-collection-data", Icons.Material.Filled.Sensors,
+                        AccentInfo, "printing-collection-data", AuthorizationCatalog.BanknotePrintingDomain),
+                    new NavItem("实时采集数据", "/energy-collection-data", Icons.Material.Filled.Sensors,
+                        AccentInfo, "energy-collection-data", AuthorizationCatalog.EnergyDomain)
                 ])
             ]),
         new(

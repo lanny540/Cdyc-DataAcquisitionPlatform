@@ -21,9 +21,15 @@ public interface IPlatformApiClient
     /// </summary>
     /// <param name="limit">返回记录数量，服务端上限 500。</param>
     /// <param name="cancellationToken">取消令牌。</param>
+    /// <param name="domainCode">可选职能域编码；未指定时返回当前账号可见的全部采集范围。</param>
     /// <returns>按采集时间倒序的记录。</returns>
     Task<IReadOnlyList<CollectionDataRecordDto>> GetCollectionDataAsync(
         int limit = 100,
+        CancellationToken cancellationToken = default,
+        string? domainCode = null,
+        bool recent = false);
+
+    Task<CollectionHistoryPage> GetCollectionHistoryAsync(CollectionHistoryQuery query,
         CancellationToken cancellationToken = default);
 
     Task<CollectionPointDto> UpsertCollectionPointAsync(CollectionPointUpsertRequest request,

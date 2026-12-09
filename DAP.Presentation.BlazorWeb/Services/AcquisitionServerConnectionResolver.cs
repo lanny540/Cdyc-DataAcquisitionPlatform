@@ -15,7 +15,7 @@ public interface IAcquisitionServerConnectionResolver
     /// <summary>
     /// 读取指定采集服务器的连接参数。
     /// </summary>
-    /// <param name="serverConnectionId">服务器标识，为空时取第一个启用的该类型服务器。</param>
+    /// <param name="serverConnectionId">服务器标识，为空时取第一个启用的该类型服务器；指定时不回退。</param>
     /// <param name="serverType">服务器类型键。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>连接参数，未配置时返回 <see langword="null"/>。</returns>
@@ -48,7 +48,8 @@ public sealed record ServerConnectionSettings(
     string Code,
     string DisplayName,
     string Address,
-    IReadOnlyDictionary<string, string> Configuration)
+    IReadOnlyDictionary<string, string> Configuration,
+    DateTimeOffset? UpdatedAt = null)
 {
     /// <summary>
     /// 转换为 Historian 代理所需的连接参数。
@@ -97,23 +98,14 @@ public sealed class AcquisitionServerConnectionResolver(
         string serverType,
         CancellationToken cancellationToken = default)
     {
-        ServerConnection? connection = null;
-
-        if (serverConnectionId.HasValue)
-        {
-            connection = await dbContext.ServerConnections
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    item => item.Id == serverConnectionId.Value &&
-                            item.AcquisitionType == serverType,
-                    cancellationToken);
-        }
-
-        connection ??= await dbContext.ServerConnections
+        IQueryable<ServerConnection> enabledConnections = dbContext.ServerConnections
             .AsNoTracking()
-            .Where(item => item.AcquisitionType == serverType && item.IsEnabled)
-            .OrderBy(item => item.DisplayName)
-            .FirstOrDefaultAsync(cancellationToken);
+            .Where(item => item.AcquisitionType == serverType && item.IsEnabled);
+
+        ServerConnection? connection = serverConnectionId is { } id
+            ? await enabledConnections.FirstOrDefaultAsync(item => item.Id == id, cancellationToken)
+            : await enabledConnections.OrderBy(item => item.DisplayName).ThenBy(item => item.Id)
+                .FirstOrDefaultAsync(cancellationToken);
 
         return connection is null ? null : Map(connection);
     }
@@ -154,7 +146,8 @@ public sealed class AcquisitionServerConnectionResolver(
             connection.Code,
             connection.DisplayName,
             AcquisitionServerCatalog.NormalizeAddress(connection.Address),
-            merged);
+            merged,
+            connection.UpdatedAt);
     }
 
     private static Dictionary<string, string> ParseConfiguration(string json)

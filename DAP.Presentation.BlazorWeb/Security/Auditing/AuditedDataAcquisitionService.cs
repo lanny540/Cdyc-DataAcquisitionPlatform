@@ -12,7 +12,8 @@ namespace DAP.Presentation.BlazorWeb.Security.Auditing;
 /// </summary>
 public sealed class AuditedDataAcquisitionService(
     IDataAcquisitionPlatformService inner,
-    IServiceScopeFactory scopeFactory) : IDataAcquisitionPlatformService
+    IServiceScopeFactory scopeFactory,
+    ICurrentUserContext? callerUserContext = null) : IDataAcquisitionPlatformService
 {
     /// <inheritdoc />
     public Task<DashboardOverviewDto> GetDashboardOverviewAsync(CancellationToken cancellationToken = default)
@@ -40,8 +41,10 @@ public sealed class AuditedDataAcquisitionService(
             request.Id?.ToString(),
             request.Name,
             _ => inner.UpsertCollectionPointAsync(request, cancellationToken),
-            detailFactory: result => new { result.Id, result.Name, result.IsEnabled },
-            cancellationToken: cancellationToken);
+            detailFactory: result => new
+                { result.Id, result.Name, result.IsEnabled, result.OwnerDomainId, result.SharedDomainIds },
+            cancellationToken: cancellationToken,
+            callerUserContext: callerUserContext);
     }
 
     /// <inheritdoc />
@@ -116,11 +119,16 @@ public sealed class AuditedDataAcquisitionService(
     /// <inheritdoc />
     public Task<CollectionDataRecordDto> IngestCollectionDataAsync(
         IngestCollectionDataRequest request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? managedDefinitionId = null)
     {
         // 业务数据写入：由采集端自动产生，不属于配置类写操作，不审计。
-        return inner.IngestCollectionDataAsync(request, cancellationToken);
+        return inner.IngestCollectionDataAsync(request, cancellationToken, managedDefinitionId);
     }
+
+    public Task<(CollectionDataRecordDto Latest, int Inserted)> IngestManagedSamplesAsync(
+        Guid definitionId, IReadOnlyList<IngestCollectionDataRequest> samples, CancellationToken cancellationToken) =>
+        inner.IngestManagedSamplesAsync(definitionId, samples, cancellationToken);
 
     /// <inheritdoc />
     public Task<SyncCollectionPointsResponse> SyncLocalCollectionPointsAsync(

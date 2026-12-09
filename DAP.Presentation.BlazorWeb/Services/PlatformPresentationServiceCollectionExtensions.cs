@@ -8,6 +8,7 @@ using DAP.Infrastructure.DataAccess.Repositories;
 using DAP.Infrastructure.DataAccess.Services;
 using DAP.Presentation.BlazorWeb.Client.Services;
 using DAP.Presentation.BlazorWeb.Security;
+using DAP.Presentation.BlazorWeb.Security.Auditing;
 using Microsoft.EntityFrameworkCore;
 using MudBlazor.Services;
 using Npgsql;
@@ -132,6 +133,7 @@ public static class PlatformPresentationServiceCollectionExtensions
         // 共用同一个校验点——写操作要求权限点，拒绝与执行结果一律写审计。
         // 装饰器内部按请求开 scope 取操作者与审计管道，自身生命周期与被包装服务一致。
         services.AddScoped<Security.Auditing.ICurrentUserContext, Security.Auditing.PlatformCurrentUserContext>();
+        services.AddScoped<CollectionDataAccessService>();
         services.AddScoped<Security.Auditing.AuditLogWriter>();
         services.AddScoped<AdminDomainService>();
         services.AddScoped<AdminUserService>();
@@ -142,7 +144,8 @@ public static class PlatformPresentationServiceCollectionExtensions
         services.AddHostedService<AuditRetentionService>();
         services.AddScoped<IDataAcquisitionPlatformService>(sp => new Security.Auditing.AuditedDataAcquisitionService(
             sp.GetRequiredService<DataAcquisitionPlatformService>(),
-            sp.GetRequiredService<IServiceScopeFactory>()));
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            sp.GetRequiredService<Security.Auditing.ICurrentUserContext>()));
         services.AddScoped<IAcquisitionServerService>(sp => new Security.Auditing.AuditedAcquisitionServerService(
             sp.GetRequiredService<AcquisitionServerService>(),
             sp.GetRequiredService<IServiceScopeFactory>()));
@@ -212,6 +215,7 @@ internal static class ConnectionStringResolver
 /// </summary>
 internal sealed class ServerPlatformApiClient(
     IDataAcquisitionPlatformService platformService,
+    CollectionDataAccessService collectionDataAccess,
     IHistoryApiProxyService historyApiProxyService,
     IAcquisitionServerConnectionResolver serverConnectionResolver,
     IAcquisitionServerService acquisitionServerService,
@@ -227,30 +231,49 @@ internal sealed class ServerPlatformApiClient(
     Security.Directory.DirectorySyncService directorySyncService,
     Microsoft.Extensions.Options.IOptions<PlatformAuthOptions> authOptions) : IPlatformApiClient
 {
-    public Task<DashboardOverviewDto> GetDashboardOverviewAsync(CancellationToken cancellationToken = default)
+    public async Task<DashboardOverviewDto> GetDashboardOverviewAsync(CancellationToken cancellationToken = default)
     {
-        return platformService.GetDashboardOverviewAsync(cancellationToken);
+        await collectionDataAccess.EnsurePlatformAdminAsync(cancellationToken);
+        return await platformService.GetDashboardOverviewAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<CollectionPointDto>> GetCollectionPointsAsync(
         CancellationToken cancellationToken = default)
     {
+        await collectionDataAccess.EnsurePlatformAdminAsync(cancellationToken);
         return (await platformService.GetCollectionPointsAsync(cancellationToken)).ToList();
     }
 
-    public async Task<IReadOnlyList<CollectionDataRecordDto>> GetCollectionDataAsync(
+    public Task<IReadOnlyList<CollectionDataRecordDto>> GetCollectionDataAsync(
         int limit = 100,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? domainCode = null,
+        bool recent = false)
     {
-        IReadOnlyCollection<CollectionDataRecordDto> records =
-            await platformService.GetCollectionDataAsync(Math.Clamp(limit, 1, 500), cancellationToken);
-        return records.ToList();
+        return ReadCollectionAsync(() => collectionDataAccess.ReadAsync(limit, domainCode, cancellationToken, recent));
     }
 
-    public Task<CollectionPointDto> UpsertCollectionPointAsync(CollectionPointUpsertRequest request,
+    public Task<CollectionHistoryPage> GetCollectionHistoryAsync(CollectionHistoryQuery query,
+        CancellationToken cancellationToken = default) =>
+        ReadCollectionAsync(() => collectionDataAccess.ReadHistoryAsync(query, cancellationToken));
+
+    private static async Task<T> ReadCollectionAsync<T>(Func<Task<T>> read)
+    {
+        try
+        {
+            return await read();
+        }
+        catch (ForbiddenAccessException)
+        {
+            throw new CollectionDataAccessException();
+        }
+    }
+
+    public async Task<CollectionPointDto> UpsertCollectionPointAsync(CollectionPointUpsertRequest request,
         CancellationToken cancellationToken = default)
     {
-        return platformService.UpsertCollectionPointAsync(request, cancellationToken);
+        await collectionDataAccess.EnsurePlatformAdminAsync(cancellationToken);
+        return await platformService.UpsertCollectionPointAsync(request, cancellationToken);
     }
 
     public Task<bool> DeleteCollectionPointAsync(Guid id, CancellationToken cancellationToken = default)
@@ -261,6 +284,7 @@ internal sealed class ServerPlatformApiClient(
     public async Task<IReadOnlyList<ManagedDataDefinitionDto>> GetManagedDataDefinitionsAsync(
         CancellationToken cancellationToken = default)
     {
+        await collectionDataAccess.EnsurePlatformAdminAsync(cancellationToken);
         return (await platformService.GetManagedDataDefinitionsAsync(cancellationToken)).ToList();
     }
 
@@ -269,6 +293,7 @@ internal sealed class ServerPlatformApiClient(
         int historyLimit = 50,
         CancellationToken cancellationToken = default)
     {
+        await collectionDataAccess.EnsurePlatformAdminAsync(cancellationToken);
         ManagedDataDefinitionDetailsDto? details =
             await platformService.GetManagedDataDefinitionDetailsAsync(id, historyLimit, cancellationToken);
         return details ?? throw new InvalidOperationException("指定的后台数据节点不存在。");
@@ -286,18 +311,20 @@ internal sealed class ServerPlatformApiClient(
         return platformService.DeleteManagedDataDefinitionAsync(id, cancellationToken);
     }
 
-    public Task<ManagedDataExecutionResultDto> DebugReadManagedDataDefinitionAsync(
+    public async Task<ManagedDataExecutionResultDto> DebugReadManagedDataDefinitionAsync(
         Guid id,
         CancellationToken cancellationToken = default)
     {
-        return managedDataExecutionService.DebugReadAsync(id, cancellationToken);
+        await collectionDataAccess.EnsurePlatformAdminAsync(cancellationToken);
+        return await managedDataExecutionService.DebugReadAsync(id, cancellationToken);
     }
 
-    public Task<ManagedDataExecutionResultDto> CollectManagedDataDefinitionAsync(
+    public async Task<ManagedDataExecutionResultDto> CollectManagedDataDefinitionAsync(
         Guid id,
         CancellationToken cancellationToken = default)
     {
-        return managedDataExecutionService.CollectAsync(id, cancellationToken);
+        await collectionDataAccess.EnsurePlatformAdminAsync(cancellationToken);
+        return await managedDataExecutionService.CollectAsync(id, cancellationToken);
     }
 
     public async Task<IReadOnlyList<ServerConnectionStatusDto>> GetServerConnectionsAsync(

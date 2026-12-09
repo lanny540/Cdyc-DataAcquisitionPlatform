@@ -37,4 +37,5 @@ public sealed record ManagedDataExecutionResultDto(
     string StatusMessage,
     DateTimeOffset ExecutedAt,
     CollectionDataRecordDto? SavedRecord = null,
-    string? ErrorMessage = null);
+    string? ErrorMessage = null,
+    bool HistoricalBacklogPending = false);

@@ -41,6 +41,20 @@ public sealed class CollectionPointConfiguration : IEntityTypeConfiguration<Coll
         builder.Property(item => item.Source).HasColumnName("source").HasMaxLength(50).IsRequired();
         builder.Property(item => item.LastError).HasColumnName("last_error");
         builder.Property(item => item.UpdatedAt).HasColumnName("updated_at").IsRequired();
+        builder.Property(item => item.LastSuccessfulCommunicationAt).HasColumnName("last_successful_communication_at");
+        builder.Property(item => item.OwnerDomainId).HasColumnName("owner_domain_id");
+
+        builder.HasOne(item => item.OwnerDomain)
+            .WithMany()
+            .HasForeignKey(item => item.OwnerDomainId)
+            .HasConstraintName("fk_collection_points_business_domains")
+            .OnDelete(DeleteBehavior.ClientNoAction);
+
+        builder.HasIndex(item => item.OwnerDomainId)
+            .HasDatabaseName("ix_collection_points_owner_domain_id");
+
+        builder.HasMany(item => item.DomainShares).WithOne()
+            .HasForeignKey(item => item.CollectionPointId).OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(item => item.Code)
             .IsUnique()
@@ -53,5 +67,21 @@ public sealed class CollectionPointConfiguration : IEntityTypeConfiguration<Coll
         builder.HasIndex(item => new { item.Source, item.UpdatedAt })
             .IsDescending(false, true)
             .HasDatabaseName("ix_collection_points_source_updated_at");
+    }
+}
+
+public sealed class CollectionPointDomainShareConfiguration : IEntityTypeConfiguration<CollectionPointDomainShare>
+{
+    public void Configure(EntityTypeBuilder<CollectionPointDomainShare> builder)
+    {
+        builder.ToTable("collection_point_domain_shares");
+        builder.HasKey(item => new { item.CollectionPointId, item.DomainId });
+        builder.Property(item => item.CollectionPointId).HasColumnName("collection_point_id");
+        builder.Property(item => item.DomainId).HasColumnName("domain_id");
+        builder.HasIndex(item => item.DomainId).HasDatabaseName("ix_collection_point_domain_shares_domain_id");
+        builder.HasOne<BusinessDomain>().WithMany()
+            .HasForeignKey(item => item.DomainId)
+            .HasConstraintName("fk_collection_point_domain_shares_business_domains")
+            .OnDelete(DeleteBehavior.ClientNoAction);
     }
 }

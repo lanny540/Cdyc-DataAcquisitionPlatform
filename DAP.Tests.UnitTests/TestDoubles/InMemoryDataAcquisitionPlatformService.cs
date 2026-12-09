@@ -233,7 +233,8 @@ internal sealed class InMemoryDataAcquisitionPlatformService : IDataAcquisitionP
 
     public Task<CollectionDataRecordDto> IngestCollectionDataAsync(
         IngestCollectionDataRequest request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? managedDefinitionId = null)
     {
         lock (_syncRoot)
         {

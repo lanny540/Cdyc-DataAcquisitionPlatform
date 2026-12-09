@@ -5,6 +5,8 @@ namespace DAP.Core.Domain.Entities;
 /// </summary>
 public sealed class CollectionPoint
 {
+    public DateTimeOffset? LastSuccessfulCommunicationAt { get; set; }
+
     /// <summary>
     /// 获取或设置采集点标识。
     /// </summary>
@@ -50,6 +52,13 @@ public sealed class CollectionPoint
     /// </summary>
     public string? LastError { get; set; }
 
+    /// <summary>归属职能域，独立于额外共享列表。</summary>
+    public Guid? OwnerDomainId { get; set; }
+
+    public BusinessDomain? OwnerDomain { get; set; }
+
+    public ICollection<CollectionPointDomainShare> DomainShares { get; set; } = [];
+
     /// <summary>
     /// 获取或设置最后更新时间。
     /// </summary>
@@ -62,10 +71,21 @@ public sealed class CollectionPoint
 }
 
 /// <summary>
+/// 额外授予某业务域读取采集点数据的权限。
+/// </summary>
+public sealed class CollectionPointDomainShare
+{
+    public Guid CollectionPointId { get; set; }
+    public Guid DomainId { get; set; }
+}
+
+/// <summary>
 /// 表示单条采集数据。
 /// </summary>
 public sealed class CollectionDataRecord
 {
+    public DateTimeOffset? InsertedAt { get; set; }
+
     /// <summary>
     /// 获取或设置数据标识。
     /// </summary>
@@ -136,6 +156,13 @@ public sealed class ManagedDataDefinition
     /// 获取或设置关联的外部服务器标识。
     /// </summary>
     public Guid? ServerConnectionId { get; set; }
+
+    public Guid? CollectionPointId { get; set; }
+
+    public CollectionPoint? CollectionPoint { get; set; }
+
+    /// <summary>已完整采集的 Historian 原始数据窗口终点。</summary>
+    public DateTimeOffset? HistorianReadThrough { get; set; }
 
     /// <summary>
     /// 获取或设置数据标识。

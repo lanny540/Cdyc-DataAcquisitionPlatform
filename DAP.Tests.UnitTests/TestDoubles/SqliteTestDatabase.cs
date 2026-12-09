@@ -1,3 +1,4 @@
+using DAP.Core.Domain.Entities;
 using DAP.Infrastructure.DataAccess.Persistence;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -65,6 +66,10 @@ internal sealed class SqliteTestModelCustomizer(ModelCustomizerDependencies depe
     {
         // 先照常执行 DataAcquisitionPlatformDbContext.OnModelCreating（含全部实体配置）。
         base.Customize(modelBuilder, context);
+
+        // SQLite 不支持对 DateTimeOffset 排序；采样统一为 UTC，按 UTC ticks 保持时间顺序。
+        modelBuilder.Entity<CollectionDataRecord>().Property(record => record.CollectedAt)
+            .HasConversion(value => value.UtcTicks, value => new DateTimeOffset(value, TimeSpan.Zero));
 
         foreach (IMutableEntityType entityType in modelBuilder.Model.GetEntityTypes())
         {

@@ -375,6 +375,38 @@ public sealed class AdminDomainServiceTests
     }
 
     [Fact]
+    public async Task DeleteDomainAsync_Should_Preserve_Point_Ownership_And_Shares()
+    {
+        using SqliteTestDatabase database = new();
+        Seed(database);
+        await using DataAcquisitionPlatformDbContext db = database.CreateContext();
+        BusinessDomain domain = new() { Id = Guid.NewGuid(), Code = "point-domain", Name = "采集域" };
+        CollectionPoint owner = new()
+        {
+            Id = Guid.NewGuid(), Code = "OWNER", Name = "归属点", Protocol = "HTTP", Endpoint = "source",
+            OwnerDomain = domain
+        };
+        CollectionPoint shared = new()
+        {
+            Id = Guid.NewGuid(), Code = "SHARED", Name = "共享点", Protocol = "HTTP", Endpoint = "source"
+        };
+        shared.DomainShares.Add(new CollectionPointDomainShare { DomainId = domain.Id });
+        db.AddRange(domain, owner, shared);
+        await db.SaveChangesAsync();
+
+        AuthOperationResultDto result = await CreateService(db, SuperAdminActor()).DeleteDomainAsync(domain.Id);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("2 个采集点", result.ErrorMessage);
+        Assert.Contains("OWNER", result.ErrorMessage);
+        Assert.Contains("SHARED", result.ErrorMessage);
+        await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(() =>
+            db.BusinessDomains.Where(item => item.Id == domain.Id).ExecuteDeleteAsync());
+        Assert.Equal(domain.Id, (await db.CollectionPoints.SingleAsync(point => point.Id == owner.Id)).OwnerDomainId);
+        Assert.True(await db.Set<CollectionPointDomainShare>().AnyAsync(share => share.DomainId == domain.Id));
+    }
+
+    [Fact]
     public async Task DeleteDomainAsync_Should_Delete_Empty_Domain_And_Audit()
     {
         using SqliteTestDatabase database = new();

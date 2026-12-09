@@ -1,3 +1,6 @@
+using System.Net;
+using System.Text;
+using DAP.Core.Shared.Catalog;
 using DAP.Core.Shared.Contracts;
 using DAP.Presentation.BlazorWeb.Services;
 using Microsoft.Extensions.Caching.Memory;
@@ -41,15 +44,17 @@ public class HistoryApiProxyServiceTests
     [Fact]
     public async Task GetCurrentValueAsync_BlankClientPair_Should_Resolve_OAuth_User_Error()
     {
-        // ClientId/ClientSecret 已从表单移除：空值统一回落 GE 默认对，不再作为校验拦截项；
-        // 真正阻断的是 password 授权必需的 OAuth 用户名与密码。
-        HistoryApiProxyService service = CreateService();
+        using RejectClientGrantHandler handler = new();
+        HistoryApiProxyService service = CreateService(handler);
 
         HistoryApiQueryResponse response = await service.GetCurrentValueAsync(
             new HistoryCurrentValueQueryRequest("tag001"),
-            new HistoryApiConnectionOptions("http://10.9.3.54:8080", string.Empty, "   "));
+            new HistoryApiConnectionOptions("https://historian.test", string.Empty, "   "));
 
         Assert.False(response.Success);
+        Assert.Equal("grant_type=client_credentials", handler.RequestBody);
+        string defaultPair = $"{AcquisitionServerCatalog.HistorianDefaultClientId}:{AcquisitionServerCatalog.HistorianDefaultClientSecret}";
+        Assert.Equal($"Basic {Convert.ToBase64String(Encoding.UTF8.GetBytes(defaultPair))}", handler.Authorization);
         Assert.Contains("OAuth 用户名", response.ErrorMessage, StringComparison.Ordinal);
     }
 
@@ -141,23 +146,37 @@ public class HistoryApiProxyServiceTests
         return count;
     }
 
-    private static HistoryApiProxyService CreateService(
-        HistoryApiConnectionOptions? connectionOptions = null)
+    private static HistoryApiProxyService CreateService(HttpMessageHandler? handler = null)
     {
-        _ = connectionOptions;
-
         return new HistoryApiProxyService(
-            new TestHttpClientFactory(),
+            new TestHttpClientFactory(handler),
             new MemoryCache(new MemoryCacheOptions()),
             Options.Create(new AcquisitionServerRuntimeOptions { UseMockResponses = false }),
             NullLogger<HistoryApiProxyService>.Instance);
     }
 
-    private sealed class TestHttpClientFactory : IHttpClientFactory
+    private sealed class TestHttpClientFactory(HttpMessageHandler? handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name)
         {
-            return new HttpClient();
+            return handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
+        }
+    }
+
+    private sealed class RejectClientGrantHandler : HttpMessageHandler
+    {
+        public string? RequestBody { get; private set; }
+        public string? Authorization { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            RequestBody = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+            Authorization = request.Headers.Authorization?.ToString();
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent("""{"error_description":"Unauthorized grant type"}""")
+            };
         }
     }
 }

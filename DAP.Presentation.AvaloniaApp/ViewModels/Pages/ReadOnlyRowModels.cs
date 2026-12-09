@@ -17,7 +17,11 @@ public sealed record CollectionRecordRowModel(
     string MetricName,
     string Value,
     string Unit,
-    string CollectedAt);
+    string CollectedAt,
+    string Freshness = "",
+    bool IsStale = false,
+    string Communication = "",
+    string InsertedAt = "");
 
 /// <summary>
 /// 排班日历单元格。

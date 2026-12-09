@@ -284,6 +284,10 @@ namespace DAP.Infrastructure.DataAccess.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("collection_point_id");
 
+                    b.Property<DateTimeOffset?>("InsertedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("inserted_at");
+
                     b.Property<string>("MetricName")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -311,6 +315,7 @@ namespace DAP.Infrastructure.DataAccess.Persistence.Migrations
                         .HasDatabaseName("ix_collection_data_records_collection_point_id");
 
                     b.HasIndex("CollectionPointId", "MetricName", "CollectedAt")
+                        .IsUnique()
                         .IsDescending(false, false, true)
                         .HasDatabaseName("ix_collection_data_records_point_metric_collected_at");
 
@@ -355,11 +360,19 @@ namespace DAP.Infrastructure.DataAccess.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("last_error");
 
+                    b.Property<DateTimeOffset?>("LastSuccessfulCommunicationAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_successful_communication_at");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
+
+                    b.Property<Guid?>("OwnerDomainId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_domain_id");
 
                     b.Property<string>("Protocol")
                         .IsRequired()
@@ -382,6 +395,9 @@ namespace DAP.Infrastructure.DataAccess.Persistence.Migrations
                     b.HasIndex("Code")
                         .IsUnique()
                         .HasDatabaseName("ux_collection_points_code");
+
+                    b.HasIndex("OwnerDomainId")
+                        .HasDatabaseName("ix_collection_points_owner_domain_id");
 
                     b.HasIndex("CommunicationStatus", "UpdatedAt")
                         .IsDescending(false, true)
@@ -407,6 +423,24 @@ namespace DAP.Infrastructure.DataAccess.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_collection_points_source", "source IN ('Server', 'Local')");
                         });
+                });
+
+            modelBuilder.Entity("DAP.Core.Domain.Entities.CollectionPointDomainShare", b =>
+                {
+                    b.Property<Guid>("CollectionPointId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("collection_point_id");
+
+                    b.Property<Guid>("DomainId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("domain_id");
+
+                    b.HasKey("CollectionPointId", "DomainId");
+
+                    b.HasIndex("DomainId")
+                        .HasDatabaseName("ix_collection_point_domain_shares_domain_id");
+
+                    b.ToTable("collection_point_domain_shares", (string)null);
                 });
 
             modelBuilder.Entity("DAP.Core.Domain.Entities.Department", b =>
@@ -1132,6 +1166,10 @@ namespace DAP.Infrastructure.DataAccess.Persistence.Migrations
                         .HasDefaultValue(300)
                         .HasColumnName("collection_interval_seconds");
 
+                    b.Property<Guid?>("CollectionPointId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("collection_point_id");
+
                     b.Property<string>("ConfigurationJson")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -1168,6 +1206,10 @@ namespace DAP.Infrastructure.DataAccess.Persistence.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasDefaultValue("")
                         .HasColumnName("description");
+
+                    b.Property<DateTimeOffset?>("HistorianReadThrough")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("historian_read_through");
 
                     b.Property<string>("Identifier")
                         .IsRequired()
@@ -1213,6 +1255,10 @@ namespace DAP.Infrastructure.DataAccess.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_managed_data_definitions_code")
                         .HasFilter("deleted_at IS NULL");
+
+                    b.HasIndex("CollectionPointId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_managed_data_definitions_collection_point_id");
 
                     b.HasIndex("ServerConnectionId")
                         .HasDatabaseName("ix_managed_data_definitions_server_connection_id");
@@ -1577,11 +1623,38 @@ namespace DAP.Infrastructure.DataAccess.Persistence.Migrations
                     b.HasOne("DAP.Core.Domain.Entities.CollectionPoint", "CollectionPoint")
                         .WithMany("Records")
                         .HasForeignKey("CollectionPointId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("collection_data_records_collection_point_id_fkey");
 
                     b.Navigation("CollectionPoint");
+                });
+
+            modelBuilder.Entity("DAP.Core.Domain.Entities.CollectionPoint", b =>
+                {
+                    b.HasOne("DAP.Core.Domain.Entities.BusinessDomain", "OwnerDomain")
+                        .WithMany()
+                        .HasForeignKey("OwnerDomainId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .HasConstraintName("fk_collection_points_business_domains");
+
+                    b.Navigation("OwnerDomain");
+                });
+
+            modelBuilder.Entity("DAP.Core.Domain.Entities.CollectionPointDomainShare", b =>
+                {
+                    b.HasOne("DAP.Core.Domain.Entities.CollectionPoint", null)
+                        .WithMany("DomainShares")
+                        .HasForeignKey("CollectionPointId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DAP.Core.Domain.Entities.BusinessDomain", null)
+                        .WithMany()
+                        .HasForeignKey("DomainId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_collection_point_domain_shares_business_domains");
                 });
 
             modelBuilder.Entity("DAP.Core.Domain.Entities.DepartmentDomainGrant", b =>
@@ -1705,11 +1778,19 @@ namespace DAP.Infrastructure.DataAccess.Persistence.Migrations
 
             modelBuilder.Entity("DAP.Core.Domain.Entities.ManagedDataDefinition", b =>
                 {
+                    b.HasOne("DAP.Core.Domain.Entities.CollectionPoint", "CollectionPoint")
+                        .WithMany()
+                        .HasForeignKey("CollectionPointId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_managed_data_definitions_collection_points");
+
                     b.HasOne("DAP.Core.Domain.Entities.ServerConnection", "ServerConnection")
                         .WithMany("DataDefinitions")
                         .HasForeignKey("ServerConnectionId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("managed_data_definitions_server_connection_id_fkey");
+
+                    b.Navigation("CollectionPoint");
 
                     b.Navigation("ServerConnection");
                 });
@@ -1770,6 +1851,8 @@ namespace DAP.Infrastructure.DataAccess.Persistence.Migrations
 
             modelBuilder.Entity("DAP.Core.Domain.Entities.CollectionPoint", b =>
                 {
+                    b.Navigation("DomainShares");
+
                     b.Navigation("Records");
                 });
 
