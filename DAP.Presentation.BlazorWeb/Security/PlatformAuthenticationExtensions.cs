@@ -406,7 +406,9 @@ public static class PlatformAuthenticationExtensions
         }
 
         if (value.StartsWith("/api/auth", StringComparison.OrdinalIgnoreCase)
-            || value.StartsWith("/health", StringComparison.OrdinalIgnoreCase))
+            || value.StartsWith("/health", StringComparison.OrdinalIgnoreCase)
+            // 指标端点：Prometheus 抓取不带 Cookie；内容只有聚合数字，见 PlatformMetricsEndpoints。
+            || value.Equals("/metrics", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }

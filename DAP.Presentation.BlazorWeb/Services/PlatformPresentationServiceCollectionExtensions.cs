@@ -7,6 +7,7 @@ using DAP.Infrastructure.DataAccess.Persistence;
 using DAP.Infrastructure.DataAccess.Repositories;
 using DAP.Infrastructure.DataAccess.Services;
 using DAP.Presentation.BlazorWeb.Client.Services;
+using DAP.Presentation.BlazorWeb.Endpoints;
 using DAP.Presentation.BlazorWeb.Security;
 using DAP.Presentation.BlazorWeb.Security.Auditing;
 using Microsoft.EntityFrameworkCore;
@@ -62,6 +63,9 @@ public static class PlatformPresentationServiceCollectionExtensions
 
         // 认证端点的限流：挡密码喷洒与 PBKDF2 计算型 DoS（见 PlatformRateLimiting）。
         services.AddPlatformRateLimiting();
+
+        // 健康检查：/health 存活、/health/ready 就绪（含数据库探测，见 PlatformHealthEndpoints）。
+        services.AddPlatformHealthChecks();
 
         // 认证与授权：Cookie 服务端会话 + 三态授权数据。初始化器必须先跑完，
         // 否则启用登录后角色或超管缺失会让所有人进不去。

@@ -12,7 +12,7 @@ public static class PlatformApiEndpointRouteBuilderExtensions
     /// <returns>当前端点路由构建器。</returns>
     public static IEndpointRouteBuilder MapPlatformApiEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapHealthEndpoints();
+        endpoints.MapPlatformHealthEndpoints();
         endpoints.MapAuthEndpoints();
         endpoints.MapNavigationEndpoints();
         endpoints.MapAdminEndpoints();

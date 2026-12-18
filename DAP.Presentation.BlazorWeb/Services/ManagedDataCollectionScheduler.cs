@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Diagnostics.Metrics;
 using DAP.Core.Domain.Services;
 using DAP.Core.Shared.Catalog;
 using DAP.Core.Shared.Contracts;
@@ -19,10 +18,9 @@ public sealed class ManagedDataCollectionScheduler(
 {
     private readonly ManagedDataSchedulerOptions _options = options.Value;
     private readonly ConcurrentDictionary<Guid, (DateTimeOffset DueAt, int Failures)> _schedule = new();
-    private static readonly Meter Meter = new("DAP.Collection.Scheduler");
-    private static readonly Histogram<double> DispatchDelay = Meter.CreateHistogram<double>("dap.collection.dispatch.delay", "s");
-    private static readonly Histogram<double> ExecutionDuration = Meter.CreateHistogram<double>("dap.collection.execution.duration", "s");
-    private static readonly Counter<int> Executions = Meter.CreateCounter<int>("dap.collection.executions");
+    private readonly AcquisitionCircuitBreaker _breaker = new(
+        Math.Max(2, options.Value.BreakerFailureThreshold),
+        Math.Max(60, options.Value.BreakerCooldownSeconds));
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -36,9 +34,11 @@ public sealed class ManagedDataCollectionScheduler(
         int scanIntervalSeconds = Math.Max(1, _options.ScanIntervalSeconds);
 
         logger.LogInformation(
-            "后台数据自动采集调度器已启动，启动延迟 {StartupDelaySeconds} 秒，扫描周期 {ScanIntervalSeconds} 秒。",
+            "后台数据自动采集调度器已启动，启动延迟 {StartupDelaySeconds} 秒，扫描周期 {ScanIntervalSeconds} 秒，熔断阈值 {BreakerThreshold} 次、冷却 {BreakerCooldownSeconds} 秒。",
             startupDelaySeconds,
-            scanIntervalSeconds);
+            scanIntervalSeconds,
+            Math.Max(2, _options.BreakerFailureThreshold),
+            Math.Max(60, _options.BreakerCooldownSeconds));
 
         if (startupDelaySeconds > 0)
         {
@@ -93,8 +93,29 @@ public sealed class ManagedDataCollectionScheduler(
         var due = scheduled.Select(definition => (Definition: definition, DueAt: GetDueAt(definition, now)))
             .Where(job => job.DueAt <= now).OrderBy(job => job.DueAt).ToArray();
 
+        // 熔断隔离的节点不进入本轮执行：连续失败达到阈值后跳过请求（见 AcquisitionCircuitBreaker）。
+        var dispatchable = new List<(ManagedDataDefinitionDto Definition, DateTimeOffset DueAt)>(due.Length);
+        int breakerSkipped = 0;
+        foreach (var job in due)
+        {
+            if (_breaker.ShouldDispatch(job.Definition.Id, now))
+            {
+                dispatchable.Add(job);
+            }
+            else
+            {
+                breakerSkipped++;
+            }
+        }
+
+        if (breakerSkipped > 0)
+        {
+            PlatformMetrics.RecordCollectionExecution("breaker-skipped");
+            logger.LogDebug("本轮 {Count} 个采集节点处于熔断隔离，已跳过。", breakerSkipped);
+        }
+
         // 按源分组：同源串行，不同源可以有限并发；每个点位使用独立数据库上下文。
-        await Parallel.ForEachAsync(due.GroupBy(job => job.Definition.ServerConnectionId),
+        await Parallel.ForEachAsync(dispatchable.GroupBy(job => job.Definition.ServerConnectionId),
             new ParallelOptions
             {
                 MaxDegreeOfParallelism = Math.Clamp(_options.MaxConcurrentSources, 1, 8),
@@ -103,7 +124,7 @@ public sealed class ManagedDataCollectionScheduler(
             {
                 foreach (var job in group)
                 {
-                    DispatchDelay.Record(Math.Max(0, (DateTimeOffset.UtcNow - job.DueAt).TotalSeconds));
+                    PlatformMetrics.RecordCollectionDispatchDelay(Math.Max(0, (DateTimeOffset.UtcNow - job.DueAt).TotalSeconds));
                     long started = Stopwatch.GetTimestamp();
                     using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
                     deadline.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(_options.ExecutionTimeoutSeconds, 10, 600)));
@@ -111,26 +132,45 @@ public sealed class ManagedDataCollectionScheduler(
                     {
                         ManagedDataExecutionResultDto result = await CollectDefinitionAsync(job.Definition, deadline.Token);
                         SetNextAttempt(job.Definition, result.Success, result.HistoricalBacklogPending);
-                        Executions.Add(1, new KeyValuePair<string, object?>("success", result.Success));
+                        ReportOutcome(job.Definition, result.Success, executionTimeout: false);
                     }
                     catch (OperationCanceledException) when (!token.IsCancellationRequested)
                     {
                         SetNextAttempt(job.Definition, false);
-                        Executions.Add(1, new KeyValuePair<string, object?>("success", false));
+                        ReportOutcome(job.Definition, success: false, executionTimeout: true);
                         logger.LogWarning("后台数据 {Code} 执行超时，将退避后重试。", job.Definition.Code);
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         SetNextAttempt(job.Definition, false);
-                        Executions.Add(1, new KeyValuePair<string, object?>("success", false));
+                        ReportOutcome(job.Definition, success: false, executionTimeout: false);
                         logger.LogError(ex, "后台数据 {Code} 调度失败。", job.Definition.Code);
                     }
                     finally
                     {
-                        ExecutionDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds);
+                        PlatformMetrics.RecordCollectionExecutionDuration(
+                            Stopwatch.GetElapsedTime(started).TotalSeconds);
                     }
                 }
             });
+
+        PlatformMetrics.SetBreakerOpenNodes(_breaker.OpenCount);
+    }
+
+    /// <summary>
+    /// 上报一次执行结果：熔断状态机推进 + 指标计数 + 状态转变时的一条日志。
+    /// </summary>
+    private void ReportOutcome(ManagedDataDefinitionDto definition, bool success, bool executionTimeout)
+    {
+        PlatformMetrics.RecordCollectionExecution(success
+            ? "success"
+            : executionTimeout ? "timeout" : "failure");
+
+        string? transition = _breaker.OnResult(definition.Id, success, DateTimeOffset.UtcNow);
+        if (transition is not null)
+        {
+            logger.LogWarning("后台数据 {Code}：{Transition}", definition.Code, transition);
+        }
     }
 
     private static IOrderedEnumerable<ManagedDataDefinitionDto> GetDefinitionsToDispatch(
@@ -224,4 +264,14 @@ public sealed class ManagedDataSchedulerOptions
     public int ExecutionTimeoutSeconds { get; set; } = 120;
 
     public int RawWindowMinutes { get; set; } = 60;
+
+    /// <summary>
+    /// 熔断阈值：连续失败达到该次数即隔离该节点（见 <see cref="AcquisitionCircuitBreaker"/>）。
+    /// </summary>
+    public int BreakerFailureThreshold { get; set; } = 8;
+
+    /// <summary>
+    /// 熔断冷却秒数：隔离期满放行一次试探，成功恢复、失败重计。
+    /// </summary>
+    public int BreakerCooldownSeconds { get; set; } = 900;
 }

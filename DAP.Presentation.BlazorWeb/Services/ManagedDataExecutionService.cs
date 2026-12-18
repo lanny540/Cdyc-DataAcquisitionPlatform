@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Diagnostics.Metrics;
 using System.Text.Json;
 using DAP.Core.Domain.Entities;
 using DAP.Core.Domain.Services;
@@ -44,9 +43,6 @@ public sealed class ManagedDataExecutionService(
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
     private const int RawPageSize = 100;
     private const int MaxRawPages = 32;
-    private static readonly Meter Meter = new("DAP.Collection");
-    private static readonly Counter<int> InsertedSamples = Meter.CreateCounter<int>("dap.collection.raw.inserted");
-    private static readonly Histogram<double> RawLag = Meter.CreateHistogram<double>("dap.collection.raw.lag", "s");
 
     public async Task<ManagedDataExecutionResultDto> DebugReadAsync(Guid id,
         CancellationToken cancellationToken = default)
@@ -302,7 +298,9 @@ public sealed class ManagedDataExecutionService(
                         .SetProperty(point => point.LastSuccessfulCommunicationAt, communicatedAt)
                         .SetProperty(point => point.UpdatedAt, communicatedAt), cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
-                RawLag.Record(Math.Max(0, (_clock.GetUtcNow() - end).TotalSeconds));
+                PlatformMetrics.RecordRawSamplesInserted(insertedCount);
+                PlatformMetrics.RecordCollectionExecutionDuration(
+                    Math.Max(0, (_clock.GetUtcNow() - end).TotalSeconds));
                 return Completed($"原始数据窗口已同步，读取 {count} 条，新增 {insertedCount} 条。");
             }
 
@@ -333,7 +331,6 @@ public sealed class ManagedDataExecutionService(
 
             count += samples.Count;
             insertedCount += inserted;
-            InsertedSamples.Add(inserted);
         }
 
         return Failed("原始数据窗口超过分页上限，采集进度未推进，请缩短原始数据查询窗口。");

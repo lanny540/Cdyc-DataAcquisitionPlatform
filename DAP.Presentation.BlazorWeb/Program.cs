@@ -51,6 +51,9 @@ app.UseWhen(
 // 必须在认证之前：白名单与限流都按还原后的 RemoteIpAddress 判定。
 app.UsePlatformForwardedHeaders(app.Configuration);
 
+// HTTP 黄金指标：放在认证网关之前——401/403 也是需要观测的请求结果（见 PlatformMetricsExtensions）。
+app.UsePlatformHttpMetrics();
+
 // CSRF 第二道防线：SameSite=Lax 之外再校验一次来源（见 PlatformSameOriginGuard）。
 app.UsePlatformSameOriginGuard();
 
@@ -70,6 +73,12 @@ app.UseAuthorization();
 app.UsePlatformAuthenticationGate();
 
 app.MapPlatformApiEndpoints();
+
+// 指标端点：默认启用，生产如需关闭配置 Metrics:Enabled=false（反向代理限源 IP 后再放开）。
+if (builder.Configuration.GetValue("Metrics:Enabled", true))
+{
+    app.MapPlatformMetricsEndpoints();
+}
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
