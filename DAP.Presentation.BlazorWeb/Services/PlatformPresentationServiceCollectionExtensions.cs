@@ -10,6 +10,7 @@ using DAP.Presentation.BlazorWeb.Client.Services;
 using DAP.Presentation.BlazorWeb.Endpoints;
 using DAP.Presentation.BlazorWeb.Security;
 using DAP.Presentation.BlazorWeb.Security.Auditing;
+using DAP.Presentation.BlazorWeb.Services.Alerting;
 using Microsoft.EntityFrameworkCore;
 using MudBlazor.Services;
 using Npgsql;
@@ -84,6 +85,12 @@ public static class PlatformPresentationServiceCollectionExtensions
             configuration.GetSection(AcquisitionServerRuntimeOptions.SectionName));
         services.Configure<ManagedDataSchedulerOptions>(
             configuration.GetSection(ManagedDataSchedulerOptions.SectionName));
+
+        // 平台告警：离线评估后台服务 + webhook 通知管道（默认关闭，见 PlatformAlertOptions）。
+        services.Configure<PlatformAlertOptions>(configuration.GetSection(PlatformAlertOptions.SectionName));
+        services.AddHttpClient(WebhookAlertNotifier.HttpClientName, client => { client.Timeout = TimeSpan.FromSeconds(10); });
+        services.AddSingleton<IAlertNotifier, WebhookAlertNotifier>();
+        services.AddHostedService<AcquisitionAlertEvaluator>();
 
         services.AddHttpClient("HistoryApi", (serviceProvider, client) =>
         {

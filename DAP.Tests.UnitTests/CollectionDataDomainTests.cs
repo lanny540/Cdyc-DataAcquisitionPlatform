@@ -237,6 +237,55 @@ public sealed class CollectionDataDomainTests
         Assert.Equal(4, await db.CollectionDataRecords.CountAsync());
     }
 
+    [Fact]
+    public async Task ExportHistoryCsvAsync_按点位导出转义后的CSV()
+    {
+        using SqliteTestDatabase database = new();
+        using DataAcquisitionPlatformDbContext db = database.CreateContext();
+        Fixture fixture = await SeedAsync(db);
+        CollectionDataAccessService reader = CreateReader(db, fixture.Viewer.Id, [Paper, Energy]);
+
+        // 引号+逗号字段验证 RFC 4180 转义。
+        CollectionPoint paper = await db.CollectionPoints.SingleAsync(point => point.Code == "PAPER");
+        paper.Name = "一号,点位\"A\"";
+        await db.SaveChangesAsync();
+
+        CollectionHistoryQuery query = new(
+            paper.Id,
+            Now.AddSeconds(-10),
+            Now.AddSeconds(10),
+            1,
+            null);
+
+        string csv = await reader.ExportHistoryCsvAsync(query);
+
+        Assert.StartsWith("点位编码,点位名称,指标,数值,单位,采集时间,入库时间\n", csv);
+        Assert.Contains("\"一号,点位\"\"A\"\"\"", csv);
+        Assert.Contains("PAPER", csv);
+        Assert.Contains("量", csv);
+        // 只导出该点位的行：其余种子点位不出现。
+        Assert.DoesNotContain("PRINT", csv);
+    }
+
+    [Fact]
+    public async Task ExportHistoryCsvAsync_越权点位与非法窗口被拒绝()
+    {
+        using SqliteTestDatabase database = new();
+        using DataAcquisitionPlatformDbContext db = database.CreateContext();
+        Fixture fixture = await SeedAsync(db);
+        CollectionDataAccessService reader = CreateReader(db, fixture.Viewer.Id, [Paper, Energy]);
+        CollectionPoint paper = await db.CollectionPoints.SingleAsync(point => point.Code == "PAPER");
+        CollectionPoint printing = await db.CollectionPoints.SingleAsync(point => point.Code == "PRINT");
+
+        // 非法时间窗（超过 31 天）：校验失败。
+        await Assert.ThrowsAsync<InvalidOperationException>(() => reader.ExportHistoryCsvAsync(
+            new CollectionHistoryQuery(paper.Id, Now.AddDays(-60), Now, 1, null)));
+
+        // 外域点位：与查询同一口径，直接拒绝。
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => reader.ExportHistoryCsvAsync(
+            new CollectionHistoryQuery(printing.Id, Now.AddSeconds(-10), Now.AddSeconds(10), 1, null)));
+    }
+
     private static CollectionDataAccessService CreateReader(
         DataAcquisitionPlatformDbContext db, Guid id, string[] domains, bool isBoard = false, bool isAdmin = false)
     {

@@ -46,6 +46,28 @@ public static class CollectionDataEndpoints
             return Results.Ok(await dataAccess.ReadHistoryAsync(query, cancellationToken));
         }).WithName("GetCollectionHistory");
 
+        // 数据出口：按历史查询口径导出 CSV（UTF-8 带 BOM，Excel 直接打开中文不乱码）。
+        // 权限与数据范围和历史查询同一入口，见 ExportHistoryCsvAsync。
+        dataGroup.MapGet("/export", async (Guid pointId, DateTimeOffset from, DateTimeOffset to,
+            string? domain, CollectionDataAccessService dataAccess, CancellationToken cancellationToken) =>
+        {
+            CollectionHistoryQuery query = new(pointId, from, to, 1, domain);
+            if (!query.IsValid)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["Export"] = ["请选择采集点及有效日期范围，单次最多导出 31 天。"]
+                });
+            }
+
+            string csv = await dataAccess.ExportHistoryCsvAsync(query, cancellationToken);
+            string fileName = $"collection-{pointId:N}-{DateTimeOffset.Now:yyyyMMddHHmmss}.csv";
+
+            // BOM 必须显式写在字节流里：text/csv 的 charset 对 Excel 不生效，没有 BOM 就是乱码。
+            byte[] payload = [0xEF, 0xBB, 0xBF, .. System.Text.Encoding.UTF8.GetBytes(csv)];
+            return Results.File(payload, "text/csv; charset=utf-8", fileName);
+        }).WithName("ExportCollectionHistory");
+
         dataGroup.MapPost(
                 "/ingest",
                 async (IngestCollectionDataRequest request, IDataAcquisitionPlatformService platformService,

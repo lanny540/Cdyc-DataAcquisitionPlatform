@@ -14,6 +14,7 @@ public static class PlatformApiEndpointRouteBuilderExtensions
     {
         endpoints.MapPlatformHealthEndpoints();
         endpoints.MapAuthEndpoints();
+        endpoints.MapAlertEndpoints();
         endpoints.MapNavigationEndpoints();
         endpoints.MapAdminEndpoints();
         endpoints.MapScreenHubEndpoints();

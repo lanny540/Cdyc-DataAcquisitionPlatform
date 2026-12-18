@@ -120,3 +120,26 @@
 
 构建 0 警告 0 错误；测试 1008 例全绿（目录同步 40 例、能耗 106 例针对性验证通过）。
 
+## 6. 工程强化实施记录（2026-12-18 第三轮，提交 779b9eb 与后续提交）
+
+按既定优先级落地的运维与测试基建：
+
+| 项 | 实现 | 验证 |
+|----|------|------|
+| **P0 健康检查** | `/health`（存活：进程应答即 200，不查库避免雪崩误判）+ `/health/ready`（就绪：PG 探测，2 秒超时，Degraded 而非 Unhealthy） | 起站实测双探针 200；替换了旧的 `/api/health`（未登录 401 够不到且不查库的假健康端点） |
+| **P1 可观测性** | 自建 `PlatformMetrics`（零依赖、Interlocked 计数 + 纳秒整数求和直方图）+ `/metrics` Prometheus 文本端点 + HTTP 黄金指标中间件（路由模板标签防高基数，认证网关之前统计 401/403） | 起站实测：401 归类 4xx、直方图桶正确；OTel Prometheus 导出器长期 beta 是选型自建的原因 |
+| **P1 采集熔断** | `AcquisitionCircuitBreaker`（Closed→Open 跳过执行→冷却后单次半开试探→成功恢复/失败重开）；阈值 8 次、冷却 15 分钟，可配置；**熔断不停用节点**（隔离只挡无效重试，链路恢复即自动回归）；状态机迁移只打一条日志 | 9 例状态机测试全路径覆盖 |
+| **P1 指标迁移** | 调度器与执行服务的 `System.Diagnostics.Metrics` 记录（原本无人消费）迁移到统一体系：执行计数（success/failure/timeout/breaker-skipped）、执行耗时、派发延迟、原始样本入库数、熔断节点数 gauge | 指标注册表 10 例测试 |
+| **P2 bUnit 基建** | bUnit 1.40 + Moq 打桩；两类样板：`PlatformAutoRefresh` 组件契约（9 例：参数渲染/忙碌指示/开关换挡回传）与 `ManagedDataDefinitions` 页面加载（4 例：成功渲染/失败中文提示且不透传英文/空状态/搜索过滤） | 13 例全绿，MudBlazor 渲染管线打通 |
+| **P3 阈值告警** | `AcquisitionAlertEvaluator`（后台评估：LastSuccessfulCommunicationAt 超 15 分钟判离线，不看 CommunicationStatus 文本）+ 冷却去抖（30 分钟）+ 恢复通知 + `WebhookAlertNotifier`（通用 JSON 载荷，失败只记日志不影响主服务）；`GET /api/alerts/offline` 实时查询（与通知同一规则） | 规则与冷却 10 例测试；未登录 401 |
+| **P3 数据出口** | `GET /api/collection-data/export`：按历史查询口径导出 CSV（UTF-8 BOM、RFC 4180 转义、10 万行上限、31 天窗限制）；权限与数据范围与历史查询同入口 | 2 例测试（转义/越权拒绝） |
+
+**默认关闭的开关**：告警评估 `PlatformAlerts:Enabled=false`（配置 webhook 后打开）；指标端点 `Metrics:Enabled=true`（公网部署需反向代理限源）。
+
+### 未实施项说明（按用户选定范围）
+
+| 项 | 状态 | 原因 |
+|----|------|------|
+| 采集点自动发现（从 Historian 标签浏览树导入） | 暂缓 | 依赖现场 Historian REST 的标签浏览端点形态，未实测前写接口是猜测；批量同步管道（2000 点 2 次往返）已就绪，验证 API 形态后接入成本低 |
+| CI 流水线、备份演练、部署手册 | 未在本轮范围 | 用户选定范围为健康检查/可观测性/容错/bUnit/告警/数据出口 |
+

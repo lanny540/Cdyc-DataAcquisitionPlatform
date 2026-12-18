@@ -75,6 +75,79 @@ public sealed class CollectionDataAccessService(
         return new CollectionHistoryPage(page, total);
     }
 
+    /// <summary>单次导出的行数上限：31 天窗口内正常点位读数远低于此，
+    /// 上限只挡「误查整年」与恶意拉取，防止内存被单请求打爆。</summary>
+    public const int MaxExportRows = 100_000;
+
+    /// <summary>
+    /// 按历史查询口径导出 CSV：权限、点位范围与时间窗校验与
+    /// <see cref="ReadHistoryAsync"/> 完全一致（同一入口读数据，杜绝「查询能看、导出能多拿」的口径分叉）。
+    /// </summary>
+    /// <param name="query">历史查询条件。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>CSV 文本（UTF-8，含 BOM 头由响应层写入）。</returns>
+    public async Task<string> ExportHistoryCsvAsync(
+        CollectionHistoryQuery query, CancellationToken cancellationToken = default)
+    {
+        if (!query.IsValid)
+        {
+            throw new InvalidOperationException("请选择采集点及有效日期范围，单次最多查询 31 天。");
+        }
+
+        IQueryable<CollectionPoint> points = (await GetScopedPointsAsync(query.DomainCode, cancellationToken))
+            .Where(point => point.Id == query.PointId);
+        if (!await points.AnyAsync(cancellationToken))
+        {
+            throw Denied();
+        }
+
+        DateTimeOffset from = query.From.ToUniversalTime();
+        DateTimeOffset to = query.To.ToUniversalTime();
+        List<CollectionDataRecordDto> rows = await Project(RecordsFor(points)
+                .Where(record => record.CollectedAt >= from && record.CollectedAt < to))
+            .Take(MaxExportRows)
+            .ToListAsync(cancellationToken);
+
+        System.Text.StringBuilder builder = new(rows.Count * 64);
+        builder.Append("点位编码,点位名称,指标,数值,单位,采集时间,入库时间\n");
+
+        foreach (CollectionDataRecordDto row in rows)
+        {
+            AppendCsvField(builder, row.CollectionPointCode);
+            builder.Append(',');
+            AppendCsvField(builder, row.CollectionPointName);
+            builder.Append(',');
+            AppendCsvField(builder, row.MetricName);
+            builder.Append(',');
+            builder.Append(row.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            builder.Append(',');
+            AppendCsvField(builder, row.Unit);
+            builder.Append(',');
+            builder.Append(row.CollectedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss.fff"));
+            builder.Append(',');
+            builder.Append((row.InsertedAt ?? row.CollectedAt).ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss.fff"));
+            builder.Append('\n');
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// 追加一个 CSV 字段：含逗号、引号或换行时按 RFC 4180 用引号包裹并转义内部引号。
+    /// </summary>
+    private static void AppendCsvField(System.Text.StringBuilder builder, string? value)
+    {
+        string field = value ?? string.Empty;
+
+        if (field.IndexOfAny([',', '"', '\n', '\r']) >= 0)
+        {
+            builder.Append('"').Append(field.Replace("\"", "\"\"", StringComparison.Ordinal)).Append('"');
+            return;
+        }
+
+        builder.Append(field);
+    }
+
     private IQueryable<CollectionDataRecord> RecordsFor(IQueryable<CollectionPoint> points) =>
         db.CollectionDataRecords.AsNoTracking()
             .Where(record => points.Select(point => point.Id).Contains(record.CollectionPointId));
