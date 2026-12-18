@@ -152,9 +152,9 @@ public sealed class ParkEnergyQueryService(
             return Empty(normalized, periodRange, "尚未配置能源计量点，无法汇总。");
         }
 
-        ParkEnergyAggregate current = await AggregateAsync(meters, periodRange, offset, cancellationToken);
         ParkEnergyPeriod previousRange = ResolvePreviousPeriod(normalized, periodRange, today);
-        ParkEnergyAggregate previous = await AggregateAsync(meters, previousRange, offset, cancellationToken);
+        (ParkEnergyAggregate current, ParkEnergyAggregate previous) = await AggregatePeriodsAsync(
+            meters, periodRange, previousRange, offset, cancellationToken);
 
         if (!current.HasReadings)
         {
@@ -827,19 +827,107 @@ public sealed class ParkEnergyQueryService(
             row.ParentMeterId)).ToList();
     }
 
-    private async Task<ParkEnergyAggregate> AggregateAsync(
+    /// <summary>
+    /// 一次装载同时计算本期与上期聚合。
+    ///
+    /// 两个期间窗口互不重叠且上期在前：原来两期聚合各自串行 3 次查询
+    /// （窗口读数 + 每表最后抄见时刻 + 基线行回查），共 6 次数据库往返。
+    /// 合并为「并集窗口读数 + 双期间基线时刻 + 基线行回查」共 3 次往返，
+    /// 读数集合同时传给两个聚合——聚合器按各自窗口与「期间起点前最后一条基线」
+    /// 自行筛选（见 <c>ResolveQuantity</c>），传入并集不改变口径。
+    /// </summary>
+    private async Task<(ParkEnergyAggregate Current, ParkEnergyAggregate Previous)> AggregatePeriodsAsync(
         IReadOnlyCollection<ParkEnergyMeterInput> meters,
-        ParkEnergyPeriod period,
+        ParkEnergyPeriod currentRange,
+        ParkEnergyPeriod previousRange,
         TimeSpan offset,
         CancellationToken cancellationToken)
     {
-        DateTimeOffset start = period.StartInstant(offset).ToUniversalTime();
-        DateTimeOffset end = period.EndInstant(offset).ToUniversalTime();
+        DateTimeOffset currentStart = currentRange.StartInstant(offset).ToUniversalTime();
+        DateTimeOffset currentEnd = currentRange.EndInstant(offset).ToUniversalTime();
+        DateTimeOffset previousStart = previousRange.StartInstant(offset).ToUniversalTime();
 
-        IReadOnlyCollection<ParkEnergyReadingInput> readings =
-            await LoadReadingsAsync(meters, start, end, cancellationToken);
+        IReadOnlyCollection<ParkEnergyReadingInput> readings = await LoadReadingsForPeriodsAsync(
+            meters, previousStart, currentStart, currentEnd, cancellationToken);
 
-        return ParkEnergyAggregator.Aggregate(meters, readings, period, offset);
+        return (
+            ParkEnergyAggregator.Aggregate(meters, readings, currentRange, offset),
+            ParkEnergyAggregator.Aggregate(meters, readings, previousRange, offset));
+    }
+
+    /// <summary>
+    /// 一次取回本期与上期聚合所需的全部读数（含累计表基线）。
+    /// </summary>
+    /// <param name="meters">计量点集合。</param>
+    /// <param name="previousStart">上期起点（并集窗口下界）。</param>
+    /// <param name="currentStart">本期起点（基线上界）。</param>
+    /// <param name="currentEnd">本期终点（不含，并集窗口上界）。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>两期聚合共用的读数集合。</returns>
+    private async Task<IReadOnlyCollection<ParkEnergyReadingInput>> LoadReadingsForPeriodsAsync(
+        IReadOnlyCollection<ParkEnergyMeterInput> meters,
+        DateTimeOffset previousStart,
+        DateTimeOffset currentStart,
+        DateTimeOffset currentEnd,
+        CancellationToken cancellationToken)
+    {
+        Guid[] ids = meters.Select(meter => meter.Id).ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        // 窗口读数：一次取两期并集。两期之间的间隙（如有）也会被带回，
+        // 但聚合器只认各自窗口内的行，多带的间隙行只增加少量传输，不改变结果。
+        var inWindow = await dbContext.EnergyReadings.AsNoTracking()
+            .Where(reading => ids.Contains(reading.MeterId) &&
+                              reading.ReadAt >= previousStart && reading.ReadAt < currentEnd)
+            .Select(reading => new { reading.MeterId, reading.ReadAt, reading.Value })
+            .ToListAsync(cancellationToken);
+
+        // 每块表在两个期间起点之前的最后抄见时刻：一次分组双条件聚合，
+        // 代替原来的两次「分组取 MAX」（本期一次、上期一次）。
+        var lastReads = await dbContext.EnergyReadings.AsNoTracking()
+            .Where(reading => ids.Contains(reading.MeterId) && reading.ReadAt < currentStart)
+            .GroupBy(reading => reading.MeterId)
+            .Select(group => new
+            {
+                MeterId = group.Key,
+                LastBeforeCurrent = group.Max(reading => (DateTimeOffset?)reading.ReadAt),
+                LastBeforePrevious = group.Where(reading => reading.ReadAt < previousStart)
+                    .Max(reading => (DateTimeOffset?)reading.ReadAt)
+            })
+            .ToListAsync(cancellationToken);
+
+        List<ParkEnergyReadingInput> result = inWindow
+            .Select(row => new ParkEnergyReadingInput(row.MeterId, row.ReadAt, row.Value))
+            .ToList();
+
+        // 累计表的用量要靠期间起点之前的最后一次抄见做基线。这里只回查
+        // 「每块表在两个起点前各自最后一条」对应的那几行；早先把全部历史
+        // 读回来再内存筛选的写法在运行一年后会明显变慢，不能退回去。
+        HashSet<(Guid MeterId, DateTimeOffset ReadAt)> wanted = lastReads
+            .SelectMany(item => new[] { (item.MeterId, item.LastBeforeCurrent), (item.MeterId, item.LastBeforePrevious) })
+            .Where(pair => pair.Item2.HasValue)
+            .Select(pair => (pair.Item1, pair.Item2!.Value))
+            .ToHashSet();
+
+        if (wanted.Count == 0)
+        {
+            return result;
+        }
+
+        DateTimeOffset[] baselineTimes = wanted.Select(pair => pair.ReadAt).Distinct().ToArray();
+        var baselineRows = await dbContext.EnergyReadings.AsNoTracking()
+            .Where(reading => ids.Contains(reading.MeterId) && baselineTimes.Contains(reading.ReadAt))
+            .Select(reading => new { reading.MeterId, reading.ReadAt, reading.Value })
+            .ToListAsync(cancellationToken);
+
+        result.AddRange(baselineRows
+            .Where(row => wanted.Contains((row.MeterId, row.ReadAt)))
+            .Select(row => new ParkEnergyReadingInput(row.MeterId, row.ReadAt, row.Value)));
+
+        return result;
     }
 
     private async Task<decimal?[]> BuildLoadAsync(

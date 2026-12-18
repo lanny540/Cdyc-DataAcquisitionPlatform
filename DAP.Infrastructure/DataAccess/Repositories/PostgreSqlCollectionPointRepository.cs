@@ -35,6 +35,24 @@ public sealed class PostgreSqlCollectionPointRepository : ICollectionPointReposi
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<string, CollectionPoint>> GetByCodesAsync(
+        IReadOnlyCollection<string> codes,
+        CancellationToken cancellationToken = default)
+    {
+        if (codes.Count == 0)
+        {
+            return new Dictionary<string, CollectionPoint>();
+        }
+
+        // 传入的编码集合可能包含重复项（批量同步的宽表常见），先去重再翻译为 IN 查询。
+        string[] distinctCodes = codes.Distinct(StringComparer.Ordinal).ToArray();
+        List<CollectionPoint> points = await _dbContext.CollectionPoints
+            .Where(item => distinctCodes.Contains(item.Code))
+            .ToListAsync(cancellationToken);
+        return points.ToDictionary(item => item.Code, StringComparer.Ordinal);
+    }
+
+    /// <inheritdoc />
     public Task AddAsync(CollectionPoint collectionPoint, CancellationToken cancellationToken = default)
     {
         return _dbContext.CollectionPoints.AddAsync(collectionPoint, cancellationToken).AsTask();

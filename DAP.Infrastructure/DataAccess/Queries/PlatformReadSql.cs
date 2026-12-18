@@ -169,4 +169,10 @@ public static class PlatformReadSql
             COUNT(*) FILTER (WHERE source = 'Local')::integer AS "LocalSourcedCollectionPoints"
         FROM collection_points;
         """;
+
+    /// <summary>
+    /// 仪表板总览复合查询：汇总、最近采集记录与点位清单一次往返取回（多结果集）。
+    /// 拼接的各段保持自身可用，读侧消费顺序必须与段顺序一致。
+    /// </summary>
+    public const string DashboardOverview = $"{DashboardSummary}\n{CollectionData}\n{CollectionPoints}";
 }

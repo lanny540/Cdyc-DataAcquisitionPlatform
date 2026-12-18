@@ -549,9 +549,23 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
                 $"单次最多同步 {MaxLocalSyncPoints} 个采集点，本次提交 {request.Points.Count} 个。");
         }
 
-        foreach (LocalCollectionPointDto localPoint in request.Points)
+        // 批量预取全部已存在点位：逐点查询会把一次同步放大成 N 次数据库往返，
+        // 两千个点的同步就是两千次往返。字典同时承接「本批次新建」的实体，
+        // 这样同一批次里重复出现的编码仍然命中同一条记录，与逐点查询时的行为一致。
+        string[] normalizedCodes = request.Points
+            .Select(localPoint => NormalizeCode(localPoint.Code))
+            .ToArray();
+        Dictionary<string, CollectionPoint> pointsByCode = new(StringComparer.Ordinal);
+        foreach ((string code, CollectionPoint point) in await _collectionPointRepository
+                     .GetByCodesAsync(normalizedCodes, cancellationToken))
         {
-            string normalizedCode = NormalizeCode(localPoint.Code);
+            pointsByCode[code] = point;
+        }
+
+        foreach ((LocalCollectionPointDto localPoint, int index) in request.Points.Select(
+                     (point, index) => (point, index)))
+        {
+            string normalizedCode = normalizedCodes[index];
 
             if (normalizedCode.Length == 0)
             {
@@ -567,10 +581,7 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
                 throw new InvalidOperationException($"采集点 {normalizedCode} 的名称、协议和端点不能为空。");
             }
 
-            CollectionPoint? collectionPoint =
-                await _collectionPointRepository.GetByCodeAsync(normalizedCode, cancellationToken);
-
-            if (collectionPoint is null)
+            if (!pointsByCode.TryGetValue(normalizedCode, out CollectionPoint? collectionPoint))
             {
                 collectionPoint = new CollectionPoint
                 {
@@ -586,6 +597,7 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
                 };
 
                 await _collectionPointRepository.AddAsync(collectionPoint, cancellationToken);
+                pointsByCode[normalizedCode] = collectionPoint;
                 createdCount++;
             }
             else

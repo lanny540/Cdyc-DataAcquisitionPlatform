@@ -2,10 +2,19 @@ using DAP.Presentation.BlazorWeb.Components.Shell;
 using DAP.Presentation.BlazorWeb.Endpoints;
 using DAP.Presentation.BlazorWeb.Security;
 using DAP.Presentation.BlazorWeb.Services;
+using Microsoft.AspNetCore.ResponseCompression;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddPlatformPresentationServices(builder.Configuration, builder.Environment);
+
+// API JSON 输出压缩：采集点/节点/读数列表随台账增长到几十 KB 级，
+// 每次列表刷新都全量重传。只压 application/json——静态资产由 MapStaticAssets
+// 走预压缩文件协商，动态再压一遍只会白费 CPU；HTTPS 压缩保持默认关闭（防 BREACH）。
+builder.Services.AddResponseCompression(options =>
+{
+    options.MimeTypes = ["application/json"];
+});
 
 WebApplication app = builder.Build();
 
@@ -49,6 +58,9 @@ app.UseAntiforgery();
 
 // 限流放在认证之前：被限流拦下的请求不必再走一遍 Cookie 解密与数据库查询。
 app.UseRateLimiter();
+
+// 响应压缩要在第一个可能写出 JSON 的端点之前挂上。
+app.UseResponseCompression();
 
 // 认证闸门必须在端点映射之前：未登录时不渲染任何业务页面外壳。
 // 越权异常处理要包住端点与电路（装饰器抛 ForbiddenAccessException），放在最前。

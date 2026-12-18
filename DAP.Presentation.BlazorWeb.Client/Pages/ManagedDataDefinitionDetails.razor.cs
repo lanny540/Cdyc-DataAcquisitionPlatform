@@ -18,7 +18,7 @@ public partial class ManagedDataDefinitionDetails : IAsyncDisposable
     /// </summary>
     private LineChartOptions ChartOptions =>
         PlatformChartDefaults.CreateLineOptions(
-            HistoryTrendRecords.Length > 0 ? ResolveUnit(HistoryTrendRecords[^1].Unit) : null,
+            _historyTrendRecords.Length > 0 ? ResolveUnit(_historyTrendRecords[^1].Unit) : null,
             "采集时间");
 
     private static readonly JsonSerializerOptions JsonSerializerOptions = new() { WriteIndented = true };
@@ -47,32 +47,69 @@ public partial class ManagedDataDefinitionDetails : IAsyncDisposable
     private Severity _messageSeverity = Severity.Info;
     private static readonly int[] HistoryPageSizeOptions = [10, 20, 50];
 
-    private IReadOnlyDictionary<string, string> ConfigurationItems =>
-        _details is null
-            ? []
-            : ParseJsonDictionary(_details.Definition.ConfigurationJson);
+    // —— 派生数据缓存：自动刷新循环每秒渲染一次，而这些派生值只在 _details 变化时才会变。
+    // 若作为计算属性按需求值，每秒要做 5 次 JSON 解析与十余次排序分配；改为加载时算一次。
+    private CollectionDataRecordDto[] _historyTrendRecords = [];
+    private Dictionary<string, string> _configurationItems = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, string> _businessTagItems = new(StringComparer.OrdinalIgnoreCase);
+    private List<ChartSeries<double>> _historyChartSeries = [];
+    private string[] _historyChartLabels = [];
+    private string _latestTrendDeltaText = "历史点位不足，暂无法计算波动趋势。";
+    private string _historyRangeText = "--";
+    private string _formattedConfigurationJson = "{}";
 
-    private IReadOnlyDictionary<string, string> BusinessTagItems =>
-        _details is null
-            ? []
-            : ParseJsonDictionary(_details.Definition.BusinessTagsJson);
+    /// <summary>
+    /// 计算派生数据缓存。必须在 <see cref="_details"/> 赋值后调用，
+    /// 保证属性读取方拿到的都是与当前详情一致的快照。
+    /// </summary>
+    private void BuildDisplayCaches()
+    {
+        if (_details is null)
+        {
+            _historyTrendRecords = [];
+            _configurationItems = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            _businessTagItems = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            _historyChartSeries = [];
+            _historyChartLabels = [];
+            _latestTrendDeltaText = "历史点位不足，暂无法计算波动趋势。";
+            _historyRangeText = "--";
+            _formattedConfigurationJson = "{}";
+            return;
+        }
 
-    private CollectionDataRecordDto[] HistoryTrendRecords =>
-        _details?.RecentRecords.OrderBy(item => item.CollectedAt).ToArray() ?? [];
+        ManagedDataDefinitionDto definition = _details.Definition;
+        _historyTrendRecords = _details.RecentRecords.OrderBy(item => item.CollectedAt).ToArray();
+        _configurationItems = ParseJsonDictionary(definition.ConfigurationJson);
+        _businessTagItems = ParseJsonDictionary(definition.BusinessTagsJson);
+        _formattedConfigurationJson = FormatJson(definition.ConfigurationJson);
 
-    private List<ChartSeries<double>> HistoryChartSeries =>
-        HistoryTrendRecords.Length == 0 || _details is null
+        _historyChartSeries = _historyTrendRecords.Length == 0
             ? []
             :
             [
                 new ChartSeries<double>
                 {
-                    Name = _details.Definition.Name,
-                    Data = HistoryTrendRecords.Select(item => decimal.ToDouble(item.Value)).ToArray()
+                    Name = definition.Name,
+                    Data = _historyTrendRecords.Select(item => decimal.ToDouble(item.Value)).ToArray()
                 }
             ];
+        _historyChartLabels = BuildHistoryChartLabels();
+        _latestTrendDeltaText = BuildLatestTrendDeltaText();
+        _historyRangeText = BuildHistoryRangeText();
+    }
 
-    private string[] HistoryChartLabels => BuildHistoryChartLabels();
+    private IReadOnlyDictionary<string, string> ConfigurationItems => _configurationItems;
+
+    private IReadOnlyDictionary<string, string> BusinessTagItems => _businessTagItems;
+
+    /// <summary>代码面板展示的美化配置 JSON（随详情加载缓存，不再每秒重排）。</summary>
+    private string FormattedConfigurationJson => _formattedConfigurationJson;
+
+    private CollectionDataRecordDto[] HistoryTrendRecords => _historyTrendRecords;
+
+    private List<ChartSeries<double>> HistoryChartSeries => _historyChartSeries;
+
+    private string[] HistoryChartLabels => _historyChartLabels;
 
     private bool HasLiveCurrentSnapshot =>
         _liveCurrentSnapshot is { Success: true, ParsedValue: not null };
@@ -94,43 +131,41 @@ public partial class ManagedDataDefinitionDetails : IAsyncDisposable
             ? $"自动刷新于 {FormatDateTime(_liveCurrentSnapshot!.ExecutedAt)}"
             : "当前还没有实时读取结果，展示的是已入库历史数据。";
 
-    private string LatestTrendDeltaText
+    private string LatestTrendDeltaText => _latestTrendDeltaText;
+
+    private string BuildLatestTrendDeltaText()
     {
-        get
+        if (_historyTrendRecords.Length < 2)
         {
-            if (HistoryTrendRecords.Length < 2)
-            {
-                return "历史点位不足，暂无法计算波动趋势。";
-            }
-
-            CollectionDataRecordDto latest = HistoryTrendRecords[^1];
-            CollectionDataRecordDto previous = HistoryTrendRecords[^2];
-            decimal delta = latest.Value - previous.Value;
-            string unit = ResolveUnit(latest.Unit);
-
-            return delta switch
-            {
-                > 0 => $"较上一点上升 +{delta:0.###} {unit}".Trim(),
-                < 0 => $"较上一点下降 {delta:0.###} {unit}".Trim(),
-                _ => "较上一点无变化"
-            };
+            return "历史点位不足，暂无法计算波动趋势。";
         }
+
+        CollectionDataRecordDto latest = _historyTrendRecords[^1];
+        CollectionDataRecordDto previous = _historyTrendRecords[^2];
+        decimal delta = latest.Value - previous.Value;
+        string unit = ResolveUnit(latest.Unit);
+
+        return delta switch
+        {
+            > 0 => $"较上一点上升 +{delta:0.###} {unit}".Trim(),
+            < 0 => $"较上一点下降 {delta:0.###} {unit}".Trim(),
+            _ => "较上一点无变化"
+        };
     }
 
-    private string HistoryRangeText
-    {
-        get
-        {
-            if (HistoryTrendRecords.Length == 0)
-            {
-                return "--";
-            }
+    private string HistoryRangeText => _historyRangeText;
 
-            decimal min = HistoryTrendRecords.Min(item => item.Value);
-            decimal max = HistoryTrendRecords.Max(item => item.Value);
-            string unit = ResolveUnit(HistoryTrendRecords[^1].Unit);
-            return $"{min:0.###} - {max:0.###} {unit}".Trim();
+    private string BuildHistoryRangeText()
+    {
+        if (_historyTrendRecords.Length == 0)
+        {
+            return "--";
         }
+
+        decimal min = _historyTrendRecords.Min(item => item.Value);
+        decimal max = _historyTrendRecords.Max(item => item.Value);
+        string unit = ResolveUnit(_historyTrendRecords[^1].Unit);
+        return $"{min:0.###} - {max:0.###} {unit}".Trim();
     }
 
     private string AutoRefreshSummary =>
@@ -188,6 +223,7 @@ public partial class ManagedDataDefinitionDetails : IAsyncDisposable
         try
         {
             _details = await PlatformApiClient.GetManagedDataDefinitionDetailsAsync(Id, _historyLimit);
+            BuildDisplayCaches();
             RestartAutoRefreshLoop();
 
             if (!skipLiveRefresh && _details.Definition.IsEnabled && !HasLiveCurrentSnapshot)
@@ -198,6 +234,7 @@ public partial class ManagedDataDefinitionDetails : IAsyncDisposable
         catch (Exception ex)
         {
             _details = null;
+            BuildDisplayCaches();
             StopAutoRefreshLoop();
             _message = $"节点详情加载失败：{UserFacingErrors.Describe(ex)}";
             _messageSeverity = Severity.Error;
@@ -491,22 +528,22 @@ public partial class ManagedDataDefinitionDetails : IAsyncDisposable
 
     private string[] BuildHistoryChartLabels()
     {
-        if (HistoryTrendRecords.Length == 0)
+        if (_historyTrendRecords.Length == 0)
         {
             return [];
         }
 
-        if (HistoryTrendRecords.Length <= 8)
+        if (_historyTrendRecords.Length <= 8)
         {
-            return HistoryTrendRecords
+            return _historyTrendRecords
                 .Select(item => item.CollectedAt.ToLocalTime().ToString("HH:mm:ss"))
                 .ToArray();
         }
 
-        int step = Math.Max(1, (int)Math.Ceiling((HistoryTrendRecords.Length - 1) / 9d));
+        int step = Math.Max(1, (int)Math.Ceiling((_historyTrendRecords.Length - 1) / 9d));
 
-        return HistoryTrendRecords
-            .Select((item, index) => index == 0 || index == HistoryTrendRecords.Length - 1 || index % step == 0
+        return _historyTrendRecords
+            .Select((item, index) => index == 0 || index == _historyTrendRecords.Length - 1 || index % step == 0
                 ? item.CollectedAt.ToLocalTime().ToString("HH:mm")
                 : string.Empty)
             .ToArray();

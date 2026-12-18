@@ -115,13 +115,21 @@ public sealed class PostgreSqlPlatformReadRepository : IPlatformReadRepository
     {
         await using NpgsqlConnection connection = await _dataSource.OpenConnectionAsync(cancellationToken);
 
-        DashboardSummaryModel summary = await connection.QuerySingleAsync<DashboardSummaryModel>(new CommandDefinition(
-            PlatformReadSql.DashboardSummary,
-            cancellationToken: cancellationToken));
+        // 汇总、最近十条采集记录与点位清单合并为一次多结果集往返：
+        // 仪表板是常开页，三段各自开连接串行执行会把网络 RTT 叠满三份。
+        using SqlMapper.GridReader multi = await connection.QueryMultipleAsync(
+            new CommandDefinition(
+                PlatformReadSql.DashboardOverview,
+                new { Limit = 10 },
+                cancellationToken: cancellationToken));
 
-        IReadOnlyCollection<CollectionDataRecordDto>
-            latestRecords = await GetCollectionDataAsync(10, cancellationToken);
-        IReadOnlyCollection<CollectionPointDto> collectionPoints = await GetCollectionPointsAsync(cancellationToken);
+        DashboardSummaryModel summary = multi.ReadSingle<DashboardSummaryModel>();
+        IReadOnlyCollection<CollectionDataRecordDto> latestRecords =
+            (await multi.ReadAsync<CollectionDataRecordReadModel>())
+            .Select(MapCollectionDataRecord).ToArray();
+        IReadOnlyCollection<CollectionPointDto> collectionPoints =
+            (await multi.ReadAsync<CollectionPointReadModel>())
+            .Select(MapCollectionPoint).ToArray();
 
         return new DashboardOverviewDto(
             summary.TotalCollectionPoints,
