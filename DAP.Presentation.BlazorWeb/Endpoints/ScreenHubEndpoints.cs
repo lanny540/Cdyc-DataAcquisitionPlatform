@@ -40,49 +40,29 @@ public static class ScreenHubEndpoints
                 "/",
                 async (ScreenHubCardUpsertRequest request, ScreenHubAdminService service,
                     CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result = await service.CreateCardAsync(request, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(await service.CreateCardAsync(request, cancellationToken)))
             .WithName("CreateScreenHubCard");
 
         adminGroup.MapPut(
                 "/{cardId:guid}",
                 async (Guid cardId, ScreenHubCardUpsertRequest request, ScreenHubAdminService service,
                     CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result =
-                        await service.UpdateCardAsync(cardId, request, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(
+                        await service.UpdateCardAsync(cardId, request, cancellationToken)))
             .WithName("UpdateScreenHubCard");
 
         adminGroup.MapPut(
                 "/{cardId:guid}/move",
                 async (Guid cardId, ScreenHubCardMoveRequest request, ScreenHubAdminService service,
                     CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result =
-                        await service.MoveCardAsync(cardId, request.Direction, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(
+                        await service.MoveCardAsync(cardId, request.Direction, cancellationToken)))
             .WithName("MoveScreenHubCard");
 
         adminGroup.MapDelete(
                 "/{cardId:guid}",
                 async (Guid cardId, ScreenHubAdminService service, CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result = await service.DeleteCardAsync(cardId, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(await service.DeleteCardAsync(cardId, cancellationToken)))
             .WithName("DeleteScreenHubCard");
 
         return endpoints;

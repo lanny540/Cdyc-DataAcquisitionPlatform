@@ -24,6 +24,17 @@ public static class ParkEnergyEndpoints
         RouteGroupBuilder group = endpoints.MapGroup("/api/park-energy").WithTags("ParkEnergy")
             .RequireAuthorization(AuthorizationCatalog.PolicyNames.Domain(AuthorizationCatalog.EnergyDomain));
 
+        MapParkEnergyQueryEndpoints(group);
+        MapParkEnergyWriteEndpoints(group);
+
+        return endpoints;
+    }
+
+    /// <summary>
+    /// 读端点：总览、能源字典与计量点台账清单。
+    /// </summary>
+    private static void MapParkEnergyQueryEndpoints(RouteGroupBuilder group)
+    {
         group.MapGet(
                 "/overview",
                 async (string? period, bool? demo, IParkEnergyQueryService service,
@@ -55,22 +66,19 @@ public static class ParkEnergyEndpoints
                     return Results.Ok(meters);
                 })
             .WithName("GetEnergyMeters");
+    }
 
+    /// <summary>
+    /// 写端点：台账维护（页面等级 ≥ 2 的配置权限）与读数写入（平台配置权限）。
+    /// </summary>
+    private static void MapParkEnergyWriteEndpoints(RouteGroupBuilder group)
+    {
         group.MapPost(
                 "/meters",
                 async (EnergyMeterUpsertRequest request, IParkEnergyQueryService service,
                     CancellationToken cancellationToken) =>
-                {
-                    try
-                    {
-                        EnergyMeterDto saved = await service.UpsertMeterAsync(request, cancellationToken);
-                        return Results.Ok(saved);
-                    }
-                    catch (ArgumentException ex)
-                    {
-                        return Results.BadRequest(new { message = ex.Message });
-                    }
-                })
+                    await EndpointResults.FromWriteAsync(
+                        () => service.UpsertMeterAsync(request, cancellationToken)))
             // 台账维护属于配置类操作，要求页面等级 ≥ 2，而不是能源域可见即可。
             .RequireAuthorization(AuthorizationCatalog.PolicyNames.Configure)
             .WithName("UpsertEnergyMeter");
@@ -96,17 +104,8 @@ public static class ParkEnergyEndpoints
                 "/org-units",
                 async (EnergyOrgUnitUpsertRequest request, IParkEnergyQueryService service,
                     CancellationToken cancellationToken) =>
-                {
-                    try
-                    {
-                        EnergyOrgUnitDto saved = await service.UpsertOrgUnitAsync(request, cancellationToken);
-                        return Results.Ok(saved);
-                    }
-                    catch (ArgumentException ex)
-                    {
-                        return Results.BadRequest(new { message = ex.Message });
-                    }
-                })
+                    await EndpointResults.FromWriteAsync(
+                        () => service.UpsertOrgUnitAsync(request, cancellationToken)))
             .RequireAuthorization(AuthorizationCatalog.PolicyNames.Configure)
             .WithName("UpsertEnergyOrgUnit");
 
@@ -114,18 +113,8 @@ public static class ParkEnergyEndpoints
                 "/media/{id:guid}/factor",
                 async (Guid id, EnergyMediumFactorRequest request, IParkEnergyQueryService service,
                     CancellationToken cancellationToken) =>
-                {
-                    try
-                    {
-                        EnergyMediumDto saved = await service.UpdateMediumFactorAsync(
-                            id, request.CoalFactor, cancellationToken);
-                        return Results.Ok(saved);
-                    }
-                    catch (ArgumentException ex)
-                    {
-                        return Results.BadRequest(new { message = ex.Message });
-                    }
-                })
+                    await EndpointResults.FromWriteAsync(
+                        () => service.UpdateMediumFactorAsync(id, request.CoalFactor, cancellationToken)))
             .RequireAuthorization(AuthorizationCatalog.PolicyNames.Configure)
             .WithName("UpdateEnergyMediumFactor");
 
@@ -139,23 +128,13 @@ public static class ParkEnergyEndpoints
                         return Results.BadRequest(new { message = "读数列表为空。" });
                     }
 
-                    try
-                    {
-                        IngestEnergyReadingsResultDto result =
-                            await service.IngestReadingsAsync(request, cancellationToken);
-                        return Results.Ok(result);
-                    }
-                    catch (ArgumentException ex)
-                    {
-                        return Results.BadRequest(new { message = ex.Message });
-                    }
+                    return await EndpointResults.FromWriteAsync(
+                        () => service.IngestReadingsAsync(request, cancellationToken));
                 })
             // 写读数等于直接改报表：只要求能源域可见时，任何查看者都能伪造计量值，
             // 而这些值会直接进综合能耗与部门排名。正式环境接入需要独立凭据（API Key）
             // 后再放开，当前先挂平台配置权限。
             .RequirePermission(AuthorizationCatalog.SystemManagePermission)
             .WithName("IngestParkEnergyReadings");
-
-        return endpoints;
     }
 }

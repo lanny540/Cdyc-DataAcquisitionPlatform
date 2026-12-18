@@ -31,24 +31,30 @@ public static class ShiftSchedulingEndpoints
     /// <returns>当前端点路由构建器。</returns>
     public static IEndpointRouteBuilder MapShiftSchedulingEndpoints(this IEndpointRouteBuilder endpoints)
     {
+        // 配置组：钞纸域 + 配置等级；写操作（导入/清空）另加排班配置权限点。
         RouteGroupBuilder group = endpoints.MapGroup("/api/shift-schedules")
             .WithTags("ShiftSchedules")
             .RequireBanknotePaperDomain()
             .RequireConfigureAccess();
 
+        MapConfiguredShiftScheduleEndpoints(group);
+
+        // 独立只读组：只要求钞纸域，供查看级日历与车间终端使用，
+        // 不包含导入元数据或写能力。
         RouteGroupBuilder readOnlyGroup = endpoints.MapGroup("/api/shift-schedule-view")
             .WithTags("ShiftScheduleView")
             .RequireBanknotePaperDomain();
 
-        readOnlyGroup.MapGet(
-                "/teams",
-                async (IShiftSchedulingService service, CancellationToken cancellationToken) =>
-                {
-                    ShiftScheduleStatusDto status = await service.GetStatusAsync(cancellationToken);
-                    return Results.Ok(status.Teams);
-                })
-            .WithName("GetShiftScheduleTeams");
+        MapReadOnlyShiftScheduleViewEndpoints(readOnlyGroup);
 
+        return endpoints;
+    }
+
+    /// <summary>
+    /// 配置级端点：排班状态、Excel 导入与清空。
+    /// </summary>
+    private static void MapConfiguredShiftScheduleEndpoints(RouteGroupBuilder group)
+    {
         group.MapGet(
                 "/status",
                 async (IShiftSchedulingService service, CancellationToken cancellationToken) =>
@@ -108,6 +114,21 @@ public static class ShiftSchedulingEndpoints
                 })
             .WithName("ClearShiftSchedules")
             .RequirePermission(AuthorizationCatalog.ShiftManagePermission);
+    }
+
+    /// <summary>
+    /// 查看级只读端点：班组清单、日历区间查询与单班组明细。
+    /// </summary>
+    private static void MapReadOnlyShiftScheduleViewEndpoints(RouteGroupBuilder readOnlyGroup)
+    {
+        readOnlyGroup.MapGet(
+                "/teams",
+                async (IShiftSchedulingService service, CancellationToken cancellationToken) =>
+                {
+                    ShiftScheduleStatusDto status = await service.GetStatusAsync(cancellationToken);
+                    return Results.Ok(status.Teams);
+                })
+            .WithName("GetShiftScheduleTeams");
 
         readOnlyGroup.MapGet(
                 "/calendar",
@@ -168,7 +189,5 @@ public static class ShiftSchedulingEndpoints
                         rows.Count(item => item.IsRestDay)));
                 })
             .WithName("GetTeamShiftSchedule");
-
-        return endpoints;
     }
 }

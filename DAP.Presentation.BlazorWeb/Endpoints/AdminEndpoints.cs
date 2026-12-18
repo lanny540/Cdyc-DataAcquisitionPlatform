@@ -22,248 +22,201 @@ public static class AdminEndpoints
     /// <returns>当前端点路由构建器。</returns>
     public static IEndpointRouteBuilder MapAdminEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        RouteGroupBuilder domainGroup = endpoints.MapGroup("/api/admin/domains")
+        MapDomainEndpoints(endpoints);
+        MapDepartmentEndpoints(endpoints);
+        MapUserEndpoints(endpoints);
+        MapAuditLogEndpoints(endpoints);
+        MapDirectorySyncEndpoints(endpoints);
+        return endpoints;
+    }
+
+    /// <summary>
+    /// 域与页面配置端点（action.domain.manage）。
+    /// </summary>
+    private static void MapDomainEndpoints(IEndpointRouteBuilder endpoints)
+    {
+        RouteGroupBuilder group = endpoints.MapGroup("/api/admin/domains")
             .WithTags("AdminDomains")
             .RequirePermission(Authorization_DomainManage);
 
-        domainGroup.MapGet(
+        group.MapGet(
                 "/",
                 async (AdminDomainService service, CancellationToken cancellationToken) =>
                     Results.Ok(await service.GetDomainsAsync(cancellationToken)))
             .WithName("GetAdminDomains");
 
-        domainGroup.MapPost(
+        group.MapPost(
                 "/",
                 async (AdminDomainUpsertRequest request, AdminDomainService service,
                     CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result = await service.CreateDomainAsync(request, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(await service.CreateDomainAsync(request, cancellationToken)))
             .WithName("CreateAdminDomain");
 
-        domainGroup.MapPut(
+        group.MapPut(
                 "/{domainId:guid}",
                 async (Guid domainId, AdminDomainUpsertRequest request, AdminDomainService service,
                     CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result =
-                        await service.UpdateDomainAsync(domainId, request, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(
+                        await service.UpdateDomainAsync(domainId, request, cancellationToken)))
             .WithName("UpdateAdminDomain");
 
-        domainGroup.MapDelete(
+        group.MapDelete(
                 "/{domainId:guid}",
                 async (Guid domainId, AdminDomainService service, CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result = await service.DeleteDomainAsync(domainId, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(await service.DeleteDomainAsync(domainId, cancellationToken)))
             .WithName("DeleteAdminDomain");
 
-        domainGroup.MapPut(
+        group.MapPut(
                 "/pages/{pageId:guid}",
                 async (Guid pageId, AdminDomainPageUpdateRequest request, AdminDomainService service,
                     CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result =
-                        await service.UpdateDomainPageAsync(pageId, request, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(
+                        await service.UpdateDomainPageAsync(pageId, request, cancellationToken)))
             .WithName("UpdateAdminDomainPage");
 
-        domainGroup.MapPost(
+        group.MapPost(
                 "/pages/{pageId:guid}/reset",
                 async (Guid pageId, AdminDomainService service, CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result = await service.ResetDomainPageAsync(pageId, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(
+                        await service.ResetDomainPageAsync(pageId, cancellationToken)))
             .WithName("ResetAdminDomainPage");
 
         // 只允许删除「代码里已下线」的页面记录；仍存在的页面删了会在下次启动被对账重建。
-        domainGroup.MapDelete(
+        group.MapDelete(
                 "/pages/{pageId:guid}",
                 async (Guid pageId, AdminDomainService service, CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result = await service.DeleteDomainPageAsync(pageId, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(
+                        await service.DeleteDomainPageAsync(pageId, cancellationToken)))
             .WithName("DeleteAdminDomainPage");
+    }
 
-        RouteGroupBuilder departmentGroup = endpoints.MapGroup("/api/admin/departments")
+    /// <summary>
+    /// 部门与授权矩阵端点（action.department.manage）。
+    /// </summary>
+    private static void MapDepartmentEndpoints(IEndpointRouteBuilder endpoints)
+    {
+        RouteGroupBuilder group = endpoints.MapGroup("/api/admin/departments")
             .WithTags("AdminDepartments")
             .RequirePermission(Authorization_DepartmentManage);
 
-        departmentGroup.MapGet(
+        group.MapGet(
                 "/",
                 async (AdminDomainService service, CancellationToken cancellationToken) =>
                     Results.Ok(await service.GetDepartmentsAsync(cancellationToken)))
             .WithName("GetAdminDepartments");
 
-        departmentGroup.MapPost(
+        group.MapPost(
                 "/",
                 async (AdminDepartmentUpsertRequest request, AdminDomainService service,
                     CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result = await service.CreateDepartmentAsync(request, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(await service.CreateDepartmentAsync(request, cancellationToken)))
             .WithName("CreateAdminDepartment");
 
-        departmentGroup.MapPut(
+        group.MapPut(
                 "/{departmentId:guid}",
                 async (Guid departmentId, AdminDepartmentUpsertRequest request, AdminDomainService service,
                     CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result =
-                        await service.UpdateDepartmentAsync(departmentId, request, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(
+                        await service.UpdateDepartmentAsync(departmentId, request, cancellationToken)))
             .WithName("UpdateAdminDepartment");
 
-        departmentGroup.MapPut(
+        group.MapPut(
                 "/{departmentId:guid}/grants",
                 async (Guid departmentId, AdminDepartmentGrantsRequest request, AdminDomainService service,
                     CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result =
-                        await service.UpdateDepartmentGrantsAsync(departmentId, request, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(
+                        await service.UpdateDepartmentGrantsAsync(departmentId, request, cancellationToken)))
             .WithName("UpdateAdminDepartmentGrants");
+    }
 
-        // 用户与角色：策略挂 action.user.manage。超级管理员在策略提供程序里短路，
-        // 部门管理员靠该权限点进入，服务内再按部门收窄。
-        RouteGroupBuilder userGroup = endpoints.MapGroup("/api/admin/users")
+    /// <summary>
+    /// 用户与角色端点（action.user.manage）。超级管理员在策略提供程序里短路，
+    /// 部门管理员靠该权限点进入，服务内再按部门收窄。
+    /// </summary>
+    private static void MapUserEndpoints(IEndpointRouteBuilder endpoints)
+    {
+        RouteGroupBuilder group = endpoints.MapGroup("/api/admin/users")
             .WithTags("AdminUsers")
             .RequirePermission(Authorization_UserManage);
 
-        userGroup.MapGet(
+        group.MapGet(
                 "/",
                 async (string? keyword, AdminUserService service, CancellationToken cancellationToken) =>
                     Results.Ok(await service.GetUsersAsync(keyword, cancellationToken)))
             .WithName("GetAdminUsers");
 
-        userGroup.MapGet(
+        group.MapGet(
                 "/roles",
                 async (AdminUserService service, CancellationToken cancellationToken) =>
                     Results.Ok(await service.GetAssignableRolesAsync(cancellationToken)))
             .WithName("GetAdminAssignableRoles");
 
-        userGroup.MapPost(
+        group.MapPost(
                 "/",
                 async (AdminUserCreateRequest request, AdminUserService service,
                     CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result = await service.CreateUserAsync(request, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(await service.CreateUserAsync(request, cancellationToken)))
             .WithName("CreateAdminUser");
 
-        userGroup.MapPut(
+        group.MapPut(
                 "/{userId:guid}",
                 async (Guid userId, AdminUserUpdateRequest request, AdminUserService service,
                     CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result =
-                        await service.UpdateUserAsync(userId, request, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(
+                        await service.UpdateUserAsync(userId, request, cancellationToken)))
             .WithName("UpdateAdminUser");
 
-        userGroup.MapPut(
+        group.MapPut(
                 "/{userId:guid}/department",
                 async (Guid userId, AdminUserDepartmentRequest request, AdminUserService service,
                     CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result =
-                        await service.UpdateUserDepartmentAsync(userId, request, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(
+                        await service.UpdateUserDepartmentAsync(userId, request, cancellationToken)))
             .WithName("UpdateAdminUserDepartment");
 
-        userGroup.MapPut(
+        group.MapPut(
                 "/{userId:guid}/roles",
                 async (Guid userId, AdminUserRolesRequest request, AdminUserService service,
                     CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result =
-                        await service.UpdateUserRolesAsync(userId, request, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(
+                        await service.UpdateUserRolesAsync(userId, request, cancellationToken)))
             .WithName("UpdateAdminUserRoles");
 
-        userGroup.MapPost(
+        group.MapPost(
                 "/{userId:guid}/reset-password",
                 async (Guid userId, AdminUserResetPasswordRequest request, AdminUserService service,
                     CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result =
-                        await service.ResetPasswordAsync(userId, request, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(
+                        await service.ResetPasswordAsync(userId, request, cancellationToken)))
             .WithName("ResetAdminUserPassword");
 
-        userGroup.MapPost(
+        group.MapPost(
                 "/batch-status",
                 async (AdminUserBatchStatusRequest request, AdminUserService service,
                     CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result = await service.SetUsersEnabledAsync(request, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(
+                        await service.SetUsersEnabledAsync(request, cancellationToken)))
             .WithName("SetAdminUsersEnabled");
 
-        userGroup.MapPost(
+        group.MapPost(
                 "/handover",
                 async (SuperAdminHandoverRequest request, AdminUserService service,
                     CancellationToken cancellationToken) =>
-                {
-                    AuthOperationResultDto result = await service.HandoverSuperAdminAsync(request, cancellationToken);
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
-                })
+                    EndpointResults.FromOperation(
+                        await service.HandoverSuperAdminAsync(request, cancellationToken)))
             .WithName("HandoverSuperAdmin");
+    }
 
-        // 审计查询：只读端点，没有写端点。权限归 action.system.manage（平台运维范畴）。
-        RouteGroupBuilder auditGroup = endpoints.MapGroup("/api/audit-logs")
+    /// <summary>
+    /// 审计查询端点（action.system.manage）：只读端点，没有写端点。
+    /// </summary>
+    private static void MapAuditLogEndpoints(IEndpointRouteBuilder endpoints)
+    {
+        RouteGroupBuilder group = endpoints.MapGroup("/api/audit-logs")
             .WithTags("AuditLogs")
             .RequirePermission(Authorization_SystemManage);
 
-        auditGroup.MapGet(
+        group.MapGet(
                 "/",
                 async (DateTimeOffset? from, DateTimeOffset? to, string? userName, string? targetType,
                     string? result, int? page, int? pageSize, AdminAuditService service,
@@ -276,7 +229,7 @@ public static class AdminEndpoints
                 })
             .WithName("GetAuditLogs");
 
-        auditGroup.MapGet(
+        group.MapGet(
                 "/export",
                 async (DateTimeOffset? from, DateTimeOffset? to, string? userName, string? targetType,
                     string? result, AdminAuditService service, CancellationToken cancellationToken) =>
@@ -292,21 +245,28 @@ public static class AdminEndpoints
                         fileName);
                 })
             .WithName("ExportAuditLogs");
+    }
 
-        // 目录同步：状态查询与手工触发。策略用 action.system.manage 而不是 action.user.manage——
-        // 部门管理员也持有 action.user.manage，但一次同步会**跨部门**建号、停用与改归属，
-        // 远超「只管本部门账号」的范围。界面本来也只在超管时显示这一块。
-        RouteGroupBuilder directoryGroup = endpoints.MapGroup("/api/admin/directory")
+    /// <summary>
+    /// 目录同步端点（action.system.manage）：状态查询与手工触发。
+    ///
+    /// 策略用 action.system.manage 而不是 action.user.manage——部门管理员也持有
+    /// action.user.manage，但一次同步会跨部门建号、停用与改归属，远超「只管本部门
+    /// 账号」的范围。界面本来也只在超管时显示这一块。
+    /// </summary>
+    private static void MapDirectorySyncEndpoints(IEndpointRouteBuilder endpoints)
+    {
+        RouteGroupBuilder group = endpoints.MapGroup("/api/admin/directory")
             .WithTags("AdminDirectory")
             .RequirePermission(Authorization_SystemManage);
 
-        directoryGroup.MapGet(
+        group.MapGet(
                 "/",
                 async (DirectorySyncService service, CancellationToken cancellationToken) =>
                     Results.Ok(await service.GetStatusAsync(cancellationToken)))
             .WithName("GetDirectorySyncStatus");
 
-        directoryGroup.MapPost(
+        group.MapPost(
                 "/sync",
                 async (DirectorySyncService service, ICurrentUserContext currentUser,
                     CancellationToken cancellationToken) =>
@@ -320,22 +280,16 @@ public static class AdminEndpoints
                 })
             .WithName("RunDirectorySync");
 
-        directoryGroup.MapPost(
+        group.MapPost(
                 "/issues/{issueId:guid}/resolve",
                 async (Guid issueId, DirectorySyncService service, ICurrentUserContext currentUser,
                     CancellationToken cancellationToken) =>
                 {
                     CurrentUser? actor = await currentUser.GetUserAsync(cancellationToken);
-                    AuthOperationResultDto result =
-                        await service.ResolveIssueAsync(issueId, actor, cancellationToken);
-
-                    return result.Succeeded
-                        ? Results.NoContent()
-                        : Results.BadRequest(new { message = result.ErrorMessage });
+                    return EndpointResults.FromOperation(
+                        await service.ResolveIssueAsync(issueId, actor, cancellationToken));
                 })
             .WithName("ResolveDirectorySyncIssue");
-
-        return endpoints;
     }
 
     private const string Authorization_DomainManage = AuthorizationCatalog.DomainManagePermission;

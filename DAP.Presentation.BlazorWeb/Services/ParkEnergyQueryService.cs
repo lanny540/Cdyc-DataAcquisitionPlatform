@@ -286,27 +286,34 @@ public sealed class ParkEnergyQueryService(
     {
         return await dbContext.EnergyMeters.AsNoTracking()
             .OrderBy(meter => meter.Code)
-            .Select(meter => new EnergyMeterDto(
-                meter.Id,
-                meter.Code,
-                meter.Name,
-                meter.MediumId,
-                meter.Medium!.Code,
-                meter.Medium.Name,
-                meter.Medium.Unit,
-                meter.OrgUnitId,
-                meter.OrgUnit!.Name,
-                meter.UsageTypeId,
-                meter.UsageType!.Name,
-                meter.SystemTypeId,
-                meter.SystemType!.Name,
-                meter.IsCumulative,
-                meter.IsEnabled,
-                meter.Ratio,
-                meter.ParentMeter == null ? null : meter.ParentMeter.Code,
-                meter.Remark))
+            .Select(MeterDtoProjection)
             .ToListAsync(cancellationToken);
     }
+
+    /// <summary>
+    /// 计量点实体的 DTO 投影。列表查询与保存后回读共用同一份投影：
+    /// 字段增减只改这里，避免两处各维护一份后悄悄漂移。
+    /// </summary>
+    private static System.Linq.Expressions.Expression<Func<EnergyMeter, EnergyMeterDto>> MeterDtoProjection =>
+        meter => new EnergyMeterDto(
+            meter.Id,
+            meter.Code,
+            meter.Name,
+            meter.MediumId,
+            meter.Medium!.Code,
+            meter.Medium.Name,
+            meter.Medium.Unit,
+            meter.OrgUnitId,
+            meter.OrgUnit!.Name,
+            meter.UsageTypeId,
+            meter.UsageType!.Name,
+            meter.SystemTypeId,
+            meter.SystemType!.Name,
+            meter.IsCumulative,
+            meter.IsEnabled,
+            meter.Ratio,
+            meter.ParentMeter == null ? null : meter.ParentMeter.Code,
+            meter.Remark);
 
     /// <inheritdoc />
     public async Task<EnergyMeterDto> UpsertMeterAsync(
@@ -316,6 +323,48 @@ public sealed class ParkEnergyQueryService(
         ArgumentNullException.ThrowIfNull(request);
 
         string code = request.Code.Trim();
+        await ValidateMeterUpsertAsync(request, code, cancellationToken);
+
+        EnergyMeter entity;
+
+        if (request.Id is { } id)
+        {
+            entity = await dbContext.EnergyMeters.FirstOrDefaultAsync(meter => meter.Id == id, cancellationToken)
+                     ?? throw new ArgumentException("计量点不存在，可能已被其他人删除。");
+        }
+        else
+        {
+            entity = new EnergyMeter { Id = Guid.NewGuid(), CreatedAt = DateTimeOffset.UtcNow };
+            dbContext.EnergyMeters.Add(entity);
+        }
+
+        ApplyMeterUpsert(request, entity, code);
+
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+        {
+            // 应用层查重挡不住并发：两个人同时建同一个编码，都会通过 AnyAsync，
+            // 最终由唯一索引拦下。这里翻译成中文，否则用户看到的是一串约束名。
+            throw new ArgumentException("保存失败：计量点编码可能已被占用，或引用的字典项已被删除。", ex);
+        }
+
+        return await dbContext.EnergyMeters.AsNoTracking()
+            .Where(meter => meter.Id == entity.Id)
+            .Select(MeterDtoProjection)
+            .SingleAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// 计量点保存前的全部校验：编码唯一、倍率、总分表关系（同介质、不成环、不自指）与四个字典存在性。
+    /// </summary>
+    private async Task ValidateMeterUpsertAsync(
+        EnergyMeterUpsertRequest request,
+        string code,
+        CancellationToken cancellationToken)
+    {
         if (string.IsNullOrWhiteSpace(code))
         {
             throw new ArgumentException("计量点编码不能为空。");
@@ -327,10 +376,8 @@ public sealed class ParkEnergyQueryService(
         }
 
         Guid currentId = request.Id ?? Guid.Empty;
-        bool duplicated = await dbContext.EnergyMeters
-            .AnyAsync(meter => meter.Code == code && meter.Id != currentId, cancellationToken);
-
-        if (duplicated)
+        if (await dbContext.EnergyMeters.AnyAsync(
+                meter => meter.Code == code && meter.Id != currentId, cancellationToken))
         {
             throw new ArgumentException($"计量点编码 {code} 已存在。");
         }
@@ -342,31 +389,7 @@ public sealed class ParkEnergyQueryService(
 
         if (request.ParentMeterId is { } parentId)
         {
-            var ancestors = await dbContext.EnergyMeters.AsNoTracking()
-                .Select(meter => new { meter.Id, meter.ParentMeterId, meter.MediumId })
-                .ToListAsync(cancellationToken);
-            var byId = ancestors.ToDictionary(meter => meter.Id);
-            if (!byId.TryGetValue(parentId, out var parent))
-            {
-                throw new ArgumentException("上级计量点不存在。");
-            }
-
-            if (parent.MediumId != request.MediumId)
-            {
-                throw new ArgumentException("上级计量点必须使用相同介质。");
-            }
-
-            HashSet<Guid> visited = new();
-            Guid? cursor = (Guid?)parentId;
-            while (cursor is { } ancestorId && byId.TryGetValue(ancestorId, out var ancestor))
-            {
-                if (ancestorId == currentId || !visited.Add(ancestorId))
-                {
-                    throw new ArgumentException("上级计量点不能是自身或下级计量点。");
-                }
-
-                cursor = ancestor.ParentMeterId;
-            }
+            await ValidateMeterAncestryAsync(request, parentId, currentId, cancellationToken);
         }
 
         if (request.Id.HasValue && await dbContext.EnergyMeters.AnyAsync(
@@ -397,20 +420,49 @@ public sealed class ParkEnergyQueryService(
         {
             throw new ArgumentException("设备系统不存在。");
         }
+    }
 
-        EnergyMeter entity;
-
-        if (request.Id is { } id)
+    /// <summary>
+    /// 校验上级计量点关系：存在、同介质，且沿祖先链走不能绕回自身（防把下级设成上级成环）。
+    /// </summary>
+    private async Task ValidateMeterAncestryAsync(
+        EnergyMeterUpsertRequest request,
+        Guid parentId,
+        Guid currentId,
+        CancellationToken cancellationToken)
+    {
+        var ancestors = await dbContext.EnergyMeters.AsNoTracking()
+            .Select(meter => new { meter.Id, meter.ParentMeterId, meter.MediumId })
+            .ToListAsync(cancellationToken);
+        var byId = ancestors.ToDictionary(meter => meter.Id);
+        if (!byId.TryGetValue(parentId, out var parent))
         {
-            entity = await dbContext.EnergyMeters.FirstOrDefaultAsync(meter => meter.Id == id, cancellationToken)
-                     ?? throw new ArgumentException("计量点不存在，可能已被其他人删除。");
-        }
-        else
-        {
-            entity = new EnergyMeter { Id = Guid.NewGuid(), CreatedAt = DateTimeOffset.UtcNow };
-            dbContext.EnergyMeters.Add(entity);
+            throw new ArgumentException("上级计量点不存在。");
         }
 
+        if (parent.MediumId != request.MediumId)
+        {
+            throw new ArgumentException("上级计量点必须使用相同介质。");
+        }
+
+        HashSet<Guid> visited = new();
+        Guid? cursor = parentId;
+        while (cursor is { } ancestorId && byId.TryGetValue(ancestorId, out var ancestor))
+        {
+            if (ancestorId == currentId || !visited.Add(ancestorId))
+            {
+                throw new ArgumentException("上级计量点不能是自身或下级计量点。");
+            }
+
+            cursor = ancestor.ParentMeterId;
+        }
+    }
+
+    /// <summary>
+    /// 把请求字段写回计量点实体。新建与更新共用，保证两路径字段集一致。
+    /// </summary>
+    private static void ApplyMeterUpsert(EnergyMeterUpsertRequest request, EnergyMeter entity, string code)
+    {
         entity.Code = code;
         entity.Name = string.IsNullOrWhiteSpace(request.Name) ? code : request.Name.Trim();
         entity.MediumId = request.MediumId;
@@ -423,40 +475,6 @@ public sealed class ParkEnergyQueryService(
         entity.IsEnabled = request.IsEnabled;
         entity.Remark = string.IsNullOrWhiteSpace(request.Remark) ? null : request.Remark.Trim();
         entity.UpdatedAt = DateTimeOffset.UtcNow;
-
-        try
-        {
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException ex)
-        {
-            // 应用层查重挡不住并发：两个人同时建同一个编码，都会通过 AnyAsync，
-            // 最终由唯一索引拦下。这里翻译成中文，否则用户看到的是一串约束名。
-            throw new ArgumentException("保存失败：计量点编码可能已被占用，或引用的字典项已被删除。", ex);
-        }
-
-        return await dbContext.EnergyMeters.AsNoTracking()
-            .Where(meter => meter.Id == entity.Id)
-            .Select(meter => new EnergyMeterDto(
-                meter.Id,
-                meter.Code,
-                meter.Name,
-                meter.MediumId,
-                meter.Medium!.Code,
-                meter.Medium.Name,
-                meter.Medium.Unit,
-                meter.OrgUnitId,
-                meter.OrgUnit!.Name,
-                meter.UsageTypeId,
-                meter.UsageType!.Name,
-                meter.SystemTypeId,
-                meter.SystemType!.Name,
-                meter.IsCumulative,
-                meter.IsEnabled,
-                meter.Ratio,
-                meter.ParentMeter == null ? null : meter.ParentMeter.Code,
-                meter.Remark))
-            .SingleAsync(cancellationToken);
     }
 
     /// <inheritdoc />
@@ -496,7 +514,52 @@ public sealed class ParkEnergyQueryService(
 
         string code = request.Code.Trim();
         string name = request.Name.Trim();
+        string level = await ValidateOrgUnitUpsertAsync(request, code, name, cancellationToken);
 
+        EnergyOrgUnit entity;
+
+        if (request.Id is { } id)
+        {
+            entity = await dbContext.EnergyOrgUnits.FirstOrDefaultAsync(unit => unit.Id == id, cancellationToken)
+                     ?? throw new ArgumentException("节点不存在，可能已被其他人删除。");
+        }
+        else
+        {
+            entity = new EnergyOrgUnit { Id = Guid.NewGuid(), CreatedAt = DateTimeOffset.UtcNow };
+            dbContext.EnergyOrgUnits.Add(entity);
+        }
+
+        entity.Code = code;
+        entity.Name = name;
+        entity.Level = level;
+        entity.ParentId = request.ParentId;
+        entity.IsEnabled = true;
+        entity.UpdatedAt = DateTimeOffset.UtcNow;
+
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+        {
+            throw new ArgumentException("保存失败：节点编码可能已被占用，或上级节点已被删除。", ex);
+        }
+
+        int depth = await ComputeOrgUnitDepthAsync(entity.ParentId, cancellationToken);
+
+        return new EnergyOrgUnitDto(entity.Id, entity.Code, entity.Name, entity.Level, entity.ParentId, depth);
+    }
+
+    /// <summary>
+    /// 组织节点保存前的全部校验：编码与名称必填、层级合法、层级与上级关系匹配、编码唯一与防成环。
+    /// </summary>
+    /// <returns>归一后的层级编码。</returns>
+    private async Task<string> ValidateOrgUnitUpsertAsync(
+        EnergyOrgUnitUpsertRequest request,
+        string code,
+        string name,
+        CancellationToken cancellationToken)
+    {
         if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name))
         {
             throw new ArgumentException("节点编码与名称都不能为空。");
@@ -530,81 +593,73 @@ public sealed class ParkEnergyQueryService(
 
         if (request.ParentId is { } parentId)
         {
-            EnergyOrgUnit parent = await dbContext.EnergyOrgUnits.AsNoTracking()
-                                       .FirstOrDefaultAsync(unit => unit.Id == parentId, cancellationToken)
-                                   ?? throw new ArgumentException("上级节点不存在。");
+            await ValidateOrgUnitAncestryAsync(request, level, parentId, currentId, cancellationToken);
+        }
 
-            string? expected = level switch
-            {
-                EnergyOrgUnit.DepartmentLevel => EnergyOrgUnit.ParkLevel,
-                EnergyOrgUnit.ProcessLevel => EnergyOrgUnit.DepartmentLevel,
-                _ => null
-            };
+        return level;
+    }
 
-            if (expected is not null && parent.Level != expected)
+    /// <summary>
+    /// 校验上级节点关系：上级存在、层级匹配（部门挂园区、工序挂部门），且沿父链走不能绕回自身。
+    /// </summary>
+    private async Task ValidateOrgUnitAncestryAsync(
+        EnergyOrgUnitUpsertRequest request,
+        string level,
+        Guid parentId,
+        Guid currentId,
+        CancellationToken cancellationToken)
+    {
+        EnergyOrgUnit parent = await dbContext.EnergyOrgUnits.AsNoTracking()
+                                   .FirstOrDefaultAsync(unit => unit.Id == parentId, cancellationToken)
+                               ?? throw new ArgumentException("上级节点不存在。");
+
+        string? expected = level switch
+        {
+            EnergyOrgUnit.DepartmentLevel => EnergyOrgUnit.ParkLevel,
+            EnergyOrgUnit.ProcessLevel => EnergyOrgUnit.DepartmentLevel,
+            _ => null
+        };
+
+        if (expected is not null && parent.Level != expected)
+        {
+            throw new ArgumentException(
+                level == EnergyOrgUnit.DepartmentLevel
+                    ? "部门级节点的上级必须是园区。"
+                    : "工序级节点的上级必须是部门。");
+        }
+
+        // 防成环：把上级设成自己的后代，整棵树从根上就断了，而且不会有任何报错。
+        Guid cursor = parentId;
+        int guard = 0;
+
+        while (guard++ < 16)
+        {
+            if (cursor == currentId && request.Id.HasValue)
             {
-                throw new ArgumentException(
-                    level == EnergyOrgUnit.DepartmentLevel
-                        ? "部门级节点的上级必须是园区。"
-                        : "工序级节点的上级必须是部门。");
+                throw new ArgumentException("上级节点不能是自己或自己的下级。");
             }
 
-            // 防成环：把上级设成自己的后代，整棵树从根上就断了，而且不会有任何报错。
-            Guid cursor = parentId;
-            int guard = 0;
+            Guid? next = await dbContext.EnergyOrgUnits.AsNoTracking()
+                .Where(unit => unit.Id == cursor)
+                .Select(unit => unit.ParentId)
+                .FirstOrDefaultAsync(cancellationToken);
 
-            while (guard++ < 16)
+            if (next is null)
             {
-                if (cursor == currentId && request.Id.HasValue)
-                {
-                    throw new ArgumentException("上级节点不能是自己或自己的下级。");
-                }
-
-                Guid? next = await dbContext.EnergyOrgUnits.AsNoTracking()
-                    .Where(unit => unit.Id == cursor)
-                    .Select(unit => unit.ParentId)
-                    .FirstOrDefaultAsync(cancellationToken);
-
-                if (next is null)
-                {
-                    break;
-                }
-
-                cursor = next.Value;
+                break;
             }
-        }
 
-        EnergyOrgUnit entity;
-
-        if (request.Id is { } id)
-        {
-            entity = await dbContext.EnergyOrgUnits.FirstOrDefaultAsync(unit => unit.Id == id, cancellationToken)
-                     ?? throw new ArgumentException("节点不存在，可能已被其他人删除。");
+            cursor = next.Value;
         }
-        else
-        {
-            entity = new EnergyOrgUnit { Id = Guid.NewGuid(), CreatedAt = DateTimeOffset.UtcNow };
-            dbContext.EnergyOrgUnits.Add(entity);
-        }
+    }
 
-        entity.Code = code;
-        entity.Name = name;
-        entity.Level = level;
-        entity.ParentId = request.ParentId;
-        entity.IsEnabled = true;
-        entity.UpdatedAt = DateTimeOffset.UtcNow;
-
-        try
-        {
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException ex)
-        {
-            throw new ArgumentException("保存失败：节点编码可能已被占用，或上级节点已被删除。", ex);
-        }
-
+    /// <summary>
+    /// 计算节点深度：沿父链逐级向上数到根，深度上限 8 层。
+    /// </summary>
+    private async Task<int> ComputeOrgUnitDepthAsync(Guid? parentId, CancellationToken cancellationToken)
+    {
         int depth = 0;
-        Guid? walk = entity.ParentId;
+        Guid? walk = parentId;
 
         while (walk is { } ancestorId && depth < 8)
         {
@@ -615,7 +670,7 @@ public sealed class ParkEnergyQueryService(
                 .FirstOrDefaultAsync(cancellationToken);
         }
 
-        return new EnergyOrgUnitDto(entity.Id, entity.Code, entity.Name, entity.Level, entity.ParentId, depth);
+        return depth;
     }
 
     /// <inheritdoc />

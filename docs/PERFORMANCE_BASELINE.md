@@ -86,3 +86,37 @@
 |------|------|------|
 | `SyncLocalCollectionPointsAsync` | 同一请求里重复编码：原逐点查询在保存前查不到刚新建的实体（tracker 中 Added 状态不参与查询结果），第二个同码点会再建一个实体，保存时撞唯一索引或产生重复行 | 批量化后新建实体即时注册进编码字典，重复编码走更新分支，与「已存在」语义一致 |
 
+## 5. 代码整理记录（2026-12-18 第二轮）
+
+### 拆分的过大函数
+
+| 方法 | 拆分前 | 拆分后 |
+|------|--------|--------|
+| `DirectorySyncService.RunAsync` | 343 行 | ~85 行编排 + 8 个单一职责方法（目录读取防护 / 数据装载 / 部门解析 / 既有账号同步 / 建号 / 消失账号停用 / 收尾审计）；互斥锁生命周期保留在编排方法 |
+| `AdminEndpoints.MapAdminEndpoints` | 317 行 | 主方法 7 行 + 按资源分 5 个注册方法（域 / 部门 / 用户 / 审计 / 目录同步） |
+| `ParkEnergyQueryService.UpsertMeterAsync` | 149 行 | 主方法 ~40 行 + 校验（含总分表祖先环校验独立方法）+ 字段回写 + 共用 DTO 投影 |
+| `ParkEnergyQueryService.UpsertOrgUnitAsync` | 129 行 | 主方法 ~45 行 + 校验（含上级关系/防环独立方法）+ 深度计算独立方法 |
+| `ShiftSchedulingEndpoints.MapShiftSchedulingEndpoints` | 142 行 | 主方法 ~18 行 + 配置级 / 查看级两组注册方法 |
+| `ParkEnergyEndpoints.MapParkEnergyEndpoints` | 139 行 | 主方法 ~10 行 + 读端点 / 写端点两组注册方法 |
+
+### 消除的重复代码
+
+| 重复模式 | 原规模 | 处置 |
+|----------|--------|------|
+| `AuthOperationResultDto → 204/400` 三元样板 | 4 个端点文件 17 处 | 收敛为 `EndpointResults.FromOperation` |
+| `try/catch(ArgumentException) → Ok/BadRequest` 样板 | ParkEnergy 端点 3 处 | 收敛为 `EndpointResults.FromWriteAsync` |
+| 能耗计量点 19 字段 DTO 投影 | `GetMetersAsync` 与 `UpsertMeterAsync` 各一份 | 提取为 `MeterDtoProjection` 共用 |
+
+### 评估后不改动（本轮）
+
+| 位置 | 结论 |
+|------|------|
+| `ParkEnergyAggregator.Aggregate`（160 行） | 领域核心口径算法，内部已有 accumulator 分层，51 例单测覆盖；一个方法内读完整口径比拆散更安全 |
+| `AddPlatformAuthentication` / `AddPlatformPresentationServices`（151/140 行） | DI 注册清单而非逻辑，一个位置看全注册链的导航价值高于拆分 |
+| 11 个页面 `LoadAsync/RefreshSilentlyAsync/catch` 样板 | 结构相似但字面各异（消息文案、状态字段不同）；WASM 客户端无自动化测试兜底，抽象基类涉及 razor 继承链改动，风险大于收益 |
+| 100~137 行区间方法（OidcSignIn/UpdateDomainPage/NavigationView 等） | 100 行以下的方法拆分边际收益递减，且部分文件测试覆盖不全，本轮到此收手 |
+
+### 回归护栏（第二轮）
+
+构建 0 警告 0 错误；测试 1008 例全绿（目录同步 40 例、能耗 106 例针对性验证通过）。
+
