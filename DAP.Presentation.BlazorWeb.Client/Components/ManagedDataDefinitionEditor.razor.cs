@@ -171,6 +171,19 @@ public partial class ManagedDataDefinitionEditor : ComponentBase, IAsyncDisposab
                                     ?.Id;
 
             Dictionary<string, string> nodeConfiguration = ParseJsonDictionary(definition.ConfigurationJson);
+            foreach (AcquisitionServerFieldDescriptor field in CurrentNodeFields)
+            {
+                if (nodeConfiguration.TryGetValue(field.Key, out string? value) &&
+                    !string.IsNullOrWhiteSpace(value))
+                {
+                    _nodeConfiguration[field.Key] = value;
+                }
+                else if (!string.IsNullOrWhiteSpace(field.DefaultValue))
+                {
+                    _nodeConfiguration[field.Key] = field.DefaultValue;
+                }
+            }
+
             _businessTagRows.Clear();
             _businessTagRows.AddRange(
                 ParseJsonDictionary(definition.BusinessTagsJson)
@@ -340,6 +353,12 @@ public partial class ManagedDataDefinitionEditor : ComponentBase, IAsyncDisposab
             return null;
         }
 
+        if (string.IsNullOrWhiteSpace(_code))
+        {
+            _validationMessage = "数据编码不能为空。";
+            return null;
+        }
+
         if (string.IsNullOrWhiteSpace(_name))
         {
             _validationMessage = "数据名称不能为空。";
@@ -361,6 +380,12 @@ public partial class ManagedDataDefinitionEditor : ComponentBase, IAsyncDisposab
         if (string.IsNullOrWhiteSpace(_dataCategory))
         {
             _validationMessage = "数据类别不能为空。";
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(_unit))
+        {
+            _validationMessage = "计量单位不能为空，无法入库。";
             return null;
         }
 

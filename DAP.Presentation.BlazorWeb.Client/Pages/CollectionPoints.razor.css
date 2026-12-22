@@ -1,0 +1,12 @@
+::deep .platform-data-table .collection-point-identifier {
+    max-width: 240px;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+}
+
+::deep .platform-data-table .collection-point-identifier .mud-button-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}

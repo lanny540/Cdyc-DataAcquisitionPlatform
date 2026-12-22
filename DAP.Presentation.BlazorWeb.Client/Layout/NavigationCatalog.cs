@@ -224,7 +224,7 @@ public static class NavigationCatalog
                     new NavItem("采集服务器配置", "/acquisition-servers", Icons.Material.Filled.Dns,
                         AccentSuccess, "acquisition-servers", AuthorizationCatalog.PlatformDomain,
                         AuthorizationCatalog.ConfigureAccessLevel),
-                    new NavItem("点位配置", "/collection-points", Icons.Material.Filled.SettingsInputComponent,
+                    new NavItem("采集点管理", "/collection-points", Icons.Material.Filled.SettingsInputComponent,
                         AccentInfo, "collection-points", AuthorizationCatalog.PlatformDomain,
                         AuthorizationCatalog.ConfigureAccessLevel),
                     new NavItem("点位数据管理", "/managed-data-definitions", Icons.Material.Filled.Storage,

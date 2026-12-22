@@ -27,6 +27,7 @@ public static class PlatformMetrics
     private const string CollectionExecutionsName = "platform_collection_executions_total";
     private const string CollectionDurationName = "platform_collection_execution_duration_seconds";
     private const string CollectionDispatchDelayName = "platform_collection_dispatch_delay_seconds";
+    private const string RawWindowLagName = "platform_collection_raw_window_lag_seconds";
     private const string RawSamplesName = "platform_collection_raw_samples_inserted_total";
     private const string BreakerOpenName = "platform_collection_breaker_open_nodes";
 
@@ -35,6 +36,7 @@ public static class PlatformMetrics
 
     /// <summary>采集执行耗时桶（秒）：覆盖单点读取到整窗原始回补 120s。</summary>
     private static readonly double[] CollectionDurationBuckets = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 120];
+    private static readonly double[] RawWindowLagBuckets = [5, 15, 30, 60, 300, 900, 3600, 21600, 86400, 604800];
 
     private static readonly ConcurrentDictionary<string, long> Counters = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, HistogramState> Histograms = new(StringComparer.Ordinal);
@@ -89,8 +91,14 @@ public static class PlatformMetrics
         ObserveHistogram(CollectionDispatchDelayName, HttpDurationBuckets, seconds);
     }
 
+    /// <summary>记录已完成原始窗口终点相对于当前时间的滞后，不代表失败节点的当前积压。</summary>
+    public static void RecordRawWindowLag(double seconds)
+    {
+        ObserveHistogram(RawWindowLagName, RawWindowLagBuckets, Math.Max(0, seconds));
+    }
+
     /// <summary>
-    /// 记录一轮原始数据窗口新入库的样本数。
+    /// 记录一页原始数据新入库的样本数。
     /// </summary>
     /// <param name="count">新增样本数。</param>
     public static void RecordRawSamplesInserted(int count)

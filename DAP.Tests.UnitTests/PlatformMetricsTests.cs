@@ -149,4 +149,15 @@ public class PlatformMetricsTests
 
         Assert.Contains("platform_collection_dispatch_delay_seconds_count", text);
     }
+
+    [Fact]
+    public void 原始窗口滞后使用独立直方图()
+    {
+        PlatformMetrics.RecordRawWindowLag(3600);
+
+        string text = PlatformMetrics.RenderPrometheusText();
+
+        Assert.Contains("# TYPE platform_collection_raw_window_lag_seconds histogram", text);
+        Assert.Contains("platform_collection_raw_window_lag_seconds_count", text);
+    }
 }

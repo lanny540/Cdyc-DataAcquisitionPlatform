@@ -252,6 +252,7 @@ public sealed class PostgreSqlPlatformReadRepository : IPlatformReadRepository
             item.IsEnabled,
             new DateTimeOffset(DateTime.SpecifyKind(item.UpdatedAt, DateTimeKind.Utc)),
             item.ServerConnectionId,
-            item.ServerName);
+            item.ServerName,
+            item.CollectionPointId);
     }
 }

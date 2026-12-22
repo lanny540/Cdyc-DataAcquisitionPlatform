@@ -328,7 +328,9 @@ public partial class AcquisitionServers
         _secretFields.Clear();
         ApplyDefaultsForType(_serverType);
         _lastProbeResult = null;
-        _address = CurrentType?.DefaultAddress ?? string.Empty;
+        _address = _serverType is AcquisitionServerCatalog.Modbus or AcquisitionServerCatalog.Mqtt
+            ? string.Empty
+            : CurrentType?.DefaultAddress ?? string.Empty;
     }
 
     private void ApplyDefaultsForType(string serverType)

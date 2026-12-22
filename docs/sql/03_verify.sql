@@ -1,12 +1,14 @@
-\echo '=== 1. 迁移版本（期望 12 行，末行为 20261125000000_AddScreenHubCards）==='
+\echo '=== 1. 迁移版本（当前期望 19 行，末行为 20261222044520_AddCollectionAlertEvents）==='
 SELECT "MigrationId", "ProductVersion"
 FROM "__EFMigrationsHistory"
 ORDER BY "MigrationId";
 
-\echo '=== 2. 业务表完整性（期望 24 张全部为 t）==='
+\echo '=== 2. 业务表完整性（期望 26 张全部为 t）==='
 SELECT tbl AS "表名", (to_regclass('public.' || tbl) IS NOT NULL) AS "已存在"
 FROM unnest(ARRAY[
     'collection_points',
+    'collection_alert_events',
+    'collection_point_domain_shares',
     'collection_data_records',
     'managed_data_definitions',
     'server_connections',
@@ -97,3 +99,22 @@ SELECT count(*) AS "卡片数",
        count(*) FILTER (WHERE is_enabled) AS "启用数",
        count(*) FILTER (WHERE btrim(title) = '') AS "空标题行数"
 FROM screen_hub_cards;
+
+\echo '=== 10. 采集保护约束（期望样本索引唯一，两个点位外键均为 RESTRICT）==='
+SELECT indexname AS "对象", indexdef AS "定义"
+FROM pg_indexes
+WHERE schemaname = 'public' AND indexname = 'ix_collection_data_records_point_metric_collected_at'
+UNION ALL
+SELECT conname, pg_get_constraintdef(oid)
+FROM pg_constraint
+WHERE conname IN ('collection_data_records_collection_point_id_fkey',
+                  'fk_managed_data_definitions_collection_points');
+
+\echo '=== 11. 采集进度与时间列（期望三列全部存在）==='
+SELECT table_name AS "表名", column_name AS "列名"
+FROM information_schema.columns
+WHERE table_schema = 'public' AND (table_name, column_name) IN (
+    ('managed_data_definitions', 'historian_read_through'),
+    ('collection_points', 'last_successful_communication_at'),
+    ('collection_data_records', 'inserted_at'))
+ORDER BY table_name, column_name;

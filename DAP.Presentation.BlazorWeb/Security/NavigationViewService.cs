@@ -91,6 +91,12 @@ public sealed class NavigationViewService(IServiceScopeFactory scopeFactory)
                     .ToList();
             }
 
+            // 保留旧页面登记和直接访问，仅在同域的统一入口可见时隐藏重复菜单。
+            if (domainPages.Any(page => page.PageKey == "collection-points"))
+            {
+                domainPages = domainPages.Where(page => page.PageKey != "managed-data-definitions").ToList();
+            }
+
             bool isEmpty = domainPages.Count == 0;
 
             // 空域默认对普通用户隐藏（visible_when_empty 可按域打开）；超管保留以便核对配置。

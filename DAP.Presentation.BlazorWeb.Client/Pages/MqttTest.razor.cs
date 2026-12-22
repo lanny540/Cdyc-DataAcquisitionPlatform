@@ -8,8 +8,7 @@ namespace DAP.Presentation.BlazorWeb.Client.Pages;
 /// <summary>
 /// 表示 MQTT 测试页的交互逻辑。
 ///
-/// 复用采集服务器的探测接口：服务端对 MQTT 类型只做 TCP 层可达性验证，
-/// 因此页面明确标注「网络层探测」，不宣称完成了订阅或发布。
+/// 复用采集服务器的探测接口，验证 MQTT 连接与认证，不发布消息。
 /// </summary>
 public partial class MqttTest
 {

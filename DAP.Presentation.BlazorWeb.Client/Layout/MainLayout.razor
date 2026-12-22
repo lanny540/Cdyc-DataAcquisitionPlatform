@@ -17,7 +17,7 @@
         <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start"
                        Class="platform-menu-toggle" aria-label="切换导航菜单"
                        OnClick="@((_) => DrawerToggle())"/>
-        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="platform-brand">
+        <a href="/" class="platform-brand" aria-label="返回平台首页" title="返回平台首页">
             <MudAvatar Size="Size.Medium" Rounded="true" Class="platform-brand-avatar">
                 <MudIcon Icon="@Icons.Material.Filled.Stream" Size="Size.Medium"/>
             </MudAvatar>
@@ -25,7 +25,7 @@
                 <MudText Typo="Typo.h6" Class="platform-brand-title">CDYC 数据采集平台</MudText>
                 <MudText Typo="Typo.caption" Class="platform-brand-subtitle">统一采集配置、连接诊断与运行观测</MudText>
             </MudStack>
-        </MudStack>
+        </a>
         @* 顶栏渲染「用户可见域列表」，不是固定模块：域可见性、空域规则全部由服务端判定。
            域数量可变，新增域不需要改这里。 *@
         <nav class="platform-topnav" aria-label="职能域导航">

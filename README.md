@@ -314,6 +314,8 @@ Web 端。
 密钥目录必须挂持久卷并排除在版本库之外（`.gitignore` 已排除 `**/data-protection-keys/`）。
 同一把密钥还用于采集服务器凭据的落库加密（Historian 的 `ClientSecret`、设备密码等，密文带 `dp:v1:`
 前缀），备份时必须与数据库一起保留；无前缀的历史值按明文使用，下一次在界面上保存时自动升级为密文。
+备份和恢复时应保护密钥文件权限及加密材料，在隔离环境恢复数据库与完整密钥环，用原应用名验证凭据可解密；
+数据库和密钥分别保管，按现场约定的恢复点、周期与保留期定期演练。
 
 ```jsonc
 {
@@ -334,14 +336,20 @@ Web 端。
 
 ## 点位授权核对
 
-超级管理员在 **平台管理 → 采集配置 → 点位配置** 中设置一个归属域，并可多选额外共享域。业务账号必须同时获得
+超级管理员在 **平台管理 → 采集配置 → 采集点管理** 中设置一个归属域，并可多选额外共享域。业务账号必须同时获得
 职能域访问权限，该域也必须在点位的归属或共享范围内，才能读取实时或历史数据。共享只授予读取权限，不复制样本，也不授予编辑权限。
+
+该页汇总采集点和采集配置，按绑定 ID 关联；独立点位及未绑定配置不会隐藏。点击编码或数据标识可查看详情。
+绑定后编码、名称、协议和地址由采集配置维护；点位和采集配置的启用状态分别控制。新增采集配置使用已有独立点位的
+编码时会绑定该点位，并用配置中的名称、协议及地址更新点位；其启用状态和职能域授权保持不变。
+旧 `/managed-data-definitions` 地址和页面授权登记保留；统一入口可见时不再重复显示旧菜单。
 
 | 列表筛选 | 匹配规则 |
 |----------|----------|
 | 归属域 | 只匹配点位的归属配置，不把共享计为归属 |
 | 共享给 | 只匹配显式共享配置，不把默认可读的归属计为共享 |
 | 仅无可见域 | 归属和共享均未指向任何已启用业务域，包括没有配置域、或只配置了已停用域的点位 |
+| 通信状态 | 按在线、离线、停用或未知筛选点位 |
 
 筛选条件可组合，查询和清空都会回到第一页。「仅无可见域」是按点位配置核对，不是指定账号的权限模拟；
 停用采集不会撤销历史读取权限。例如，把归属钞纸的点位共享给能源后，可以分别用「归属域：钞纸」
@@ -384,6 +392,11 @@ Web 和桌面端默认显示每个点位、每个指标的最新值，也可切�
 - GE Historian 手工采集和定时入库都要求节点绑定已启用的服务器。不满足条件时停止该节点的读取，不回退到其他服务器。
   入库只接受已登记且启用的点位；样本必须有源时间，按“点位 + 指标名称 + 源时间”去重，同键重传保留首次写入的样本。
   `CurrentValue` 是快照，`CurrentValueAndRaw` 是快照失败后的原始值回退，两者都不保证完整性。需要连续历史的点位请选择 `Raw`。
+- HTTP API 节点已支持按注册执行器定时读取单值快照。节点 `apiPath` 是相对服务器的路径，
+  可包含 `{identifier}`；服务器配置 `responseValuePath` 和 `responseTimestampPath` 使用点分隔的
+  JSON 路径（数组下标用数字），源时间须为包含时区的字符串。调试可不配置时间，但入库必须配置；
+  GET/POST、Bearer 和 `X-Api-Key` 沿用服务器配置，响应上限 1 MiB，不跟随重定向。
+  HTTP 快照不提供历史分页和断线补采，接口格式与真实设备仍须现场验证。
 - `20260917080800_AddServerConnections` 迁移会将已有后台数据定义中的服务器地址去重回填到 `server_connections`
   ；后续关联迁移会回填节点的服务器外键。
 - 升级 `MakeCollectionSamplesIdempotent` 前，建议备份数据库并在维护窗口检查下面的查询是否返回重复键。
@@ -402,6 +415,9 @@ Web 和桌面端默认显示每个点位、每个指标的最新值，也可切�
     --project DAP.Infrastructure/DAP.Infrastructure.csproj \
     --startup-project DAP.Presentation.BlazorWeb/DAP.Presentation.BlazorWeb.csproj
   ```
+- 也可使用 [`docs/sql/01_schema.sql`](docs/sql/01_schema.sql) 幂等迁移脚本和
+  [`docs/sql/03_verify.sql`](docs/sql/03_verify.sql) 核验脚本。先备份、检查重复样本并在隔离库
+  演练；脚本不会自动清理重复历史。核验脚本包含需人工判断的查询，不会替代应用启动与业务验收。
 
 ## Historian 补采与运行监控
 
@@ -413,14 +429,54 @@ Web 和桌面端默认显示每个点位、每个指标的最新值，也可切�
 - 断线恢复后，仍有窗口积压的节点按扫描频率继续补采，每轮每节点最多一个窗口；无积压时恢复节点配置的采集周期。
   失败指数退避，最长 15 分钟。不同采集源可用 `ManagedDataScheduler:MaxConcurrentSources` 并行（默认 1，范围 1–8），
   同一来源仍串行。`ManagedDataScheduler:ExecutionTimeoutSeconds` 限制单次调度执行时间（默认 120 秒，范围 10–600 秒）。
-- 建议采集 `DAP.Collection` 和 `DAP.Collection.Scheduler` 的 .NET 指标，分别关注 `dap.collection.raw.inserted`、
-  `dap.collection.raw.lag`、`dap.collection.dispatch.delay`、`dap.collection.execution.duration` 和 `dap.collection.executions`。
-  试运行时对少量 `Raw` 点位，按同一源时间窗核对 Historian 与库中样本数；模拟中断后核对进度、重跑去重和多域可见性。
+- `/metrics` 输出 `platform_collection_raw_samples_inserted_total`、
+  `platform_collection_raw_window_lag_seconds`、`platform_collection_dispatch_delay_seconds`、
+  `platform_collection_execution_duration_seconds`、`platform_collection_executions_total` 等指标。
+  原始窗口滞后是**成功完成窗口时**的观测，不反映失败节点当前积压；样本计数按成功写入的页累计。
+  多实例指标独立，进程重启后重置。
+- `PlatformAlerts:Enabled` 默认关闭。配置 Webhook 并启用后，除了离线规则，还评估已启用并绑定
+  已启用服务器的 Historian 和 HTTP 节点：从未成功通信、源数据陈旧，以及 Historian 的 Raw 游标积压。
+  首次通信及陈旧的观察期为采集周期的 3 倍且至少 60 秒；`PlatformAlerts:RawBacklogMinutes`
+  默认 30 分钟。配置修改会重新开始观察期；停用或解除绑定不会发送恢复通知。
+  事件、确认和通知尝试持久化于 `collection_alert_events`；失败按 `CooldownMinutes` 重试，
+  未确认的持续告警按该周期提醒，确认后停止重复提醒。评估使用 PostgreSQL 咨询锁协调实例；
+  接收端必须容忍进程在通知成功后、状态保存前崩溃导致的重复投递。通知失败不会阻断采集。
+- 平台超级管理员可使用 `GET /api/alerts/events?page=1&active=true` 分页查看事件、
+  `POST /api/alerts/events/{id}/acknowledge` 确认未关闭事件；确认写入操作审计。
+  事件默认不自动删除；阈值规则和事件管理页面尚未实现。
+- 平台超级管理员可通过 `GET /api/collection-data/reconciliation` 指定 `definitionId`、`from`、
+  `to` 和可选 `domain` 做只读 Historian 对账，单次最多一小时，窗口左闭右开。
+  报告缺失、多出、数值差异和源端重复时间；必须读到有效空页，否则不返回完整结果。
+  对账不改变进度，且数据库和上游不是同一时间快照，不比较质量码或证明源端历史完整；
+  迟到数据和并发写入可能造成差异，当前不持久保存结果或自动执行。
+- 试运行时对少量 `Raw` 点位按同一源时间窗逐样本核对时间与数值；模拟中断后核对进度、
+  重跑去重和多域可见性，不能仅凭条数一致判定数据完整。
+- PostgreSQL 集成测试需单独准备本机隔离数据库 `daptest`，配置 `DAP_TEST_POSTGRES` 后运行
+  `dotnet test DAP.Tests.UnitTests`；测试创建并删除专属临时 schema。未配置时 PostgreSQL
+  集成用例会标记为跳过，不代表实库验证通过。不要使用生产数据库运行测试。
 - 容量按实测新增样本量和索引体积估算，不按调度次数估算。监控 `pg_total_relation_size('collection_data_records')`、
   数据卷余量、日增样本和历史查询延迟；按业务留存期限决定何时分区、归档或清理。本版本不启用自动删除样本。
-- 未来启用设备 HTTP 上报或 MQTT 前，应引入独立、可吊销的设备身份，将写权限限制到明确登记的点位，并对设备限流。
-  现有 `/api/collection-data/ingest` 仍为后台管理入口，不给设备使用人员凭据。通用 HTTP 拉取、InfluxDB、MQTT、Modbus
-  和 OPC DA 尚未接入定时入库。园区能源仍使用独立仪表读数，接入前需明确点位映射、单位转换与派生数据可见范围。
+  超级管理员可调用 `GET /api/collection-data/storage-capacity` 获取只读表和索引体积及统计估算行数；
+  行数并非精确计数，统计信息的更新时间应与结果一起参考。
+- Modbus TCP：先在「采集服务器配置」填写 `tcp://主机:端口`，再在「采集点管理」新增采集配置。
+  节点填写编码、名称、服务器、单位、部门、工序、类别和寄存器地址；默认从站 1、功能码 3
+  （保持寄存器）、`UInt16`、高字在前、比例系数 1。根据设备手册调整这些参数；
+  功能码 4 读取输入寄存器。地址支持零起始地址及保持寄存器的 40001 至 49999 写法，
+  后者按 40001 对应零地址处理；多寄存器字序仅支持高字在前或整字反序，字内始终高字节在前。
+  节点连接测试实际读取寄存器，服务器测试仅验证 TCP 端口；采样时间为平台读取完成时间，
+  无法从寄存器恢复设备源时间或断线历史。RTU 串口尚未实现。
+- MQTT：服务器地址使用 `mqtt://主机:端口` 或使用 TLS 的 `mqtts://主机:端口`，
+  可配置账号密码；节点标识填写不含通配符的完整 Topic。默认按 JSON `value` 和 `timestamp`
+  路径解析，路径可在服务器配置中调整，时间必须是含时区的 ISO 8601 字符串，例如
+  `{"value":12.5,"timestamp":"2026-12-22T12:00:00Z"}`。每个节点只读取一个数值；QoS
+  默认 0，保留消息默认不接收。订阅由 `ManagedDataScheduler:Enabled` 控制，配置变更约 10 秒内
+  生效，连接中断后重试；使用非持久会话，重启、断线或入库失败时消息可能丢失，也没有历史补采。
+  多实例各自订阅，重复消息按点位、指标和源时间首写去重，但不构成高可用或无损保证。
+  MQTT 节点测试验证握手、认证与主题订阅，不保证消息格式或设备正在发送。
+- MQTT Broker 应为平台分配独立、可吊销的只读订阅账号，并限制其 Topic 范围；
+  设备发布也应使用独立身份及最小权限。现有 `/api/collection-data/ingest` 仍为后台管理入口，
+  不给设备使用人员凭据。InfluxDB 和 OPC DA 尚未接入采集运行时。园区能源仍使用独立仪表读数，
+  接入前需明确点位映射、单位转换与派生数据可见范围。
 
 ## 提交与更新日志约定
 

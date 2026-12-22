@@ -40,6 +40,34 @@ public static class OfflinePointAlertRule
     }
 }
 
+/// <summary>采集节点数据新鲜度、首次通信和历史窗口积压规则。</summary>
+public static class CollectionHealthAlertRule
+{
+    /// <summary>节点从未成功通信且超过启动观察期。</summary>
+    public static bool IsNeverCommunicated(DateTimeOffset? lastCommunication, DateTimeOffset configuredAt,
+        DateTimeOffset now, int intervalSeconds)
+    {
+        return lastCommunication is null && now - configuredAt > FreshnessLimit(intervalSeconds);
+    }
+
+    /// <summary>按源时间判断陈旧，无样本时从节点最后配置时间开始计时。</summary>
+    public static bool IsStale(DateTimeOffset? latestSourceTime, DateTimeOffset configuredAt,
+        DateTimeOffset now, int intervalSeconds)
+    {
+        DateTimeOffset baseline = latestSourceTime is { } source && source > configuredAt ? source : configuredAt;
+        return now - baseline > FreshnessLimit(intervalSeconds);
+    }
+
+    /// <summary>已初始化的 Raw 进度长时间落后当前时间。</summary>
+    public static bool HasRawBacklog(DateTimeOffset? readThrough, DateTimeOffset now, int backlogMinutes)
+    {
+        return readThrough is { } progress && now - progress > TimeSpan.FromMinutes(Math.Max(1, backlogMinutes));
+    }
+
+    private static TimeSpan FreshnessLimit(int intervalSeconds) =>
+        TimeSpan.FromSeconds(Math.Max(60L, (long)Math.Max(1, intervalSeconds) * 3));
+}
+
 /// <summary>
 /// 告警冷却跟踪：同一点位在冷却期内不重复通知，持续离线冷却期满再提醒一次。
 /// 进程内存实现——重启后冷却清零，最多多收一条提醒，不值得为此建表。

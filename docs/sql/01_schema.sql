@@ -1123,3 +1123,265 @@ BEGIN
     END IF;
 END $EF$;
 COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209010853_MakeCollectionSamplesIdempotent') THEN
+    DROP INDEX ix_collection_data_records_point_metric_collected_at;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209010853_MakeCollectionSamplesIdempotent') THEN
+    CREATE UNIQUE INDEX ix_collection_data_records_point_metric_collected_at ON collection_data_records (collection_point_id, metric_name, collected_at DESC);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209010853_MakeCollectionSamplesIdempotent') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261209010853_MakeCollectionSamplesIdempotent', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209011610_AssignCollectionPointsToBusinessDomains') THEN
+    ALTER TABLE collection_points ADD owner_domain_id uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209011610_AssignCollectionPointsToBusinessDomains') THEN
+    CREATE INDEX ix_collection_points_owner_domain_id ON collection_points (owner_domain_id);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209011610_AssignCollectionPointsToBusinessDomains') THEN
+    ALTER TABLE collection_points ADD CONSTRAINT fk_collection_points_business_domains FOREIGN KEY (owner_domain_id) REFERENCES business_domains (id) ON DELETE SET NULL;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209011610_AssignCollectionPointsToBusinessDomains') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261209011610_AssignCollectionPointsToBusinessDomains', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209012755_ShareCollectionPointsAcrossDomains') THEN
+    CREATE TABLE collection_point_domain_shares (
+        collection_point_id uuid NOT NULL,
+        domain_id uuid NOT NULL,
+        CONSTRAINT "PK_collection_point_domain_shares" PRIMARY KEY (collection_point_id, domain_id),
+        CONSTRAINT "FK_collection_point_domain_shares_business_domains_domain_id" FOREIGN KEY (domain_id) REFERENCES business_domains (id) ON DELETE CASCADE,
+        CONSTRAINT "FK_collection_point_domain_shares_collection_points_collection~" FOREIGN KEY (collection_point_id) REFERENCES collection_points (id) ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209012755_ShareCollectionPointsAcrossDomains') THEN
+    CREATE INDEX ix_collection_point_domain_shares_domain_id ON collection_point_domain_shares (domain_id);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209012755_ShareCollectionPointsAcrossDomains') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261209012755_ShareCollectionPointsAcrossDomains', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209013432_ProtectCollectionPointHistory') THEN
+    ALTER TABLE collection_data_records DROP CONSTRAINT collection_data_records_collection_point_id_fkey;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209013432_ProtectCollectionPointHistory') THEN
+    ALTER TABLE collection_data_records ADD CONSTRAINT collection_data_records_collection_point_id_fkey FOREIGN KEY (collection_point_id) REFERENCES collection_points (id) ON DELETE RESTRICT;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209013432_ProtectCollectionPointHistory') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261209013432_ProtectCollectionPointHistory', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209013753_LinkManagedNodesToCollectionPoints') THEN
+    ALTER TABLE managed_data_definitions ADD collection_point_id uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209013753_LinkManagedNodesToCollectionPoints') THEN
+    UPDATE managed_data_definitions AS node
+    SET collection_point_id = point.id
+    FROM collection_points AS point
+    WHERE node.deleted_at IS NULL AND node.code = point.code;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209013753_LinkManagedNodesToCollectionPoints') THEN
+    CREATE UNIQUE INDEX ux_managed_data_definitions_collection_point_id ON managed_data_definitions (collection_point_id);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209013753_LinkManagedNodesToCollectionPoints') THEN
+    ALTER TABLE managed_data_definitions ADD CONSTRAINT fk_managed_data_definitions_collection_points FOREIGN KEY (collection_point_id) REFERENCES collection_points (id) ON DELETE RESTRICT;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209013753_LinkManagedNodesToCollectionPoints') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261209013753_LinkManagedNodesToCollectionPoints', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209031206_TrackHistorianProgressAndProtectDomainReferences') THEN
+    ALTER TABLE collection_point_domain_shares DROP CONSTRAINT "FK_collection_point_domain_shares_business_domains_domain_id";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209031206_TrackHistorianProgressAndProtectDomainReferences') THEN
+    ALTER TABLE collection_points DROP CONSTRAINT fk_collection_points_business_domains;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209031206_TrackHistorianProgressAndProtectDomainReferences') THEN
+    ALTER TABLE managed_data_definitions ADD historian_read_through timestamp with time zone;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209031206_TrackHistorianProgressAndProtectDomainReferences') THEN
+    ALTER TABLE collection_points ADD last_successful_communication_at timestamp with time zone;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209031206_TrackHistorianProgressAndProtectDomainReferences') THEN
+    ALTER TABLE collection_data_records ADD inserted_at timestamp with time zone;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209031206_TrackHistorianProgressAndProtectDomainReferences') THEN
+    ALTER TABLE collection_point_domain_shares ADD CONSTRAINT fk_collection_point_domain_shares_business_domains FOREIGN KEY (domain_id) REFERENCES business_domains (id);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209031206_TrackHistorianProgressAndProtectDomainReferences') THEN
+    ALTER TABLE collection_points ADD CONSTRAINT fk_collection_points_business_domains FOREIGN KEY (owner_domain_id) REFERENCES business_domains (id);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209031206_TrackHistorianProgressAndProtectDomainReferences') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261209031206_TrackHistorianProgressAndProtectDomainReferences', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261222044520_AddCollectionAlertEvents') THEN
+    CREATE TABLE collection_alert_events (
+        id uuid NOT NULL,
+        subject_id uuid NOT NULL,
+        kind character varying(40) NOT NULL,
+        subject_code character varying(100) NOT NULL,
+        title character varying(100) NOT NULL,
+        raised_at timestamp with time zone NOT NULL,
+        acknowledged_at timestamp with time zone,
+        acknowledged_by character varying(100),
+        closed_at timestamp with time zone,
+        close_reason character varying(40),
+        last_attempt_at timestamp with time zone,
+        raised_notified_at timestamp with time zone,
+        recovery_notified_at timestamp with time zone,
+        CONSTRAINT "PK_collection_alert_events" PRIMARY KEY (id)
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261222044520_AddCollectionAlertEvents') THEN
+    CREATE INDEX ix_collection_alert_events_raised_at ON collection_alert_events (raised_at DESC);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261222044520_AddCollectionAlertEvents') THEN
+    CREATE UNIQUE INDEX ux_collection_alert_events_active ON collection_alert_events (subject_id, kind) WHERE closed_at IS NULL;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261222044520_AddCollectionAlertEvents') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261222044520_AddCollectionAlertEvents', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;

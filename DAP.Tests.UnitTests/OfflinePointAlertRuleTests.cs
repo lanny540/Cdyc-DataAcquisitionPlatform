@@ -131,3 +131,28 @@ public class AlertCooldownTrackerTests
         Assert.False(tracker.ShouldNotify(pointId, Now.AddSeconds(30), 0));
     }
 }
+
+public class CollectionHealthAlertRuleTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 18, 8, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void 首次通信与陈旧检查遵守配置后的观察期()
+    {
+        Assert.False(CollectionHealthAlertRule.IsNeverCommunicated(null, Now.AddSeconds(-60), Now, 5));
+        Assert.True(CollectionHealthAlertRule.IsNeverCommunicated(null, Now.AddSeconds(-61), Now, 5));
+        Assert.False(CollectionHealthAlertRule.IsNeverCommunicated(Now, Now.AddHours(-1), Now, 5));
+        Assert.False(CollectionHealthAlertRule.IsStale(Now.AddHours(-1), Now.AddSeconds(-30), Now, 5));
+        Assert.True(CollectionHealthAlertRule.IsStale(null, Now.AddSeconds(-61), Now, 5));
+    }
+
+    [Fact]
+    public void 陈旧与积压分别依据源时间和窗口进度()
+    {
+        Assert.False(CollectionHealthAlertRule.IsStale(Now.AddMinutes(-15), Now.AddHours(-1), Now, 300));
+        Assert.True(CollectionHealthAlertRule.IsStale(Now.AddMinutes(-16), Now.AddHours(-1), Now, 300));
+        Assert.False(CollectionHealthAlertRule.HasRawBacklog(null, Now, 30));
+        Assert.False(CollectionHealthAlertRule.HasRawBacklog(Now.AddMinutes(-30), Now, 30));
+        Assert.True(CollectionHealthAlertRule.HasRawBacklog(Now.AddMinutes(-31), Now, 30));
+    }
+}

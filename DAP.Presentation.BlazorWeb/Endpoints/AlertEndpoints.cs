@@ -62,6 +62,28 @@ public static class AlertEndpoints
                 })
             .WithName("GetOfflinePointAlerts");
 
+        group.MapGet("/events", async (int? page, bool? active, CollectionAlertEventService events,
+                CancellationToken cancellationToken) =>
+            Results.Ok(await events.ReadAsync(page ?? 1, active == true, cancellationToken)))
+            .WithName("GetCollectionAlertEvents");
+
+        group.MapPost("/events/{id:guid}/acknowledge",
+                async (Guid id, CollectionAlertEventService events, CancellationToken cancellationToken) =>
+                {
+                    try
+                    {
+                        return Results.Ok(await events.AcknowledgeAsync(id, cancellationToken));
+                    }
+                    catch (DAP.Core.Domain.Services.CollectionDataRejectedException ex)
+                    {
+                        return Results.ValidationProblem(new Dictionary<string, string[]>
+                        {
+                            ["Alert"] = [ex.UserMessage]
+                        });
+                    }
+                })
+            .WithName("AcknowledgeCollectionAlert");
+
         return endpoints;
     }
 

@@ -10,8 +10,11 @@ namespace DAP.Presentation.BlazorWeb.Client.Pages;
 public partial class CollectionPoints
 {
     [Inject] private IPlatformApiClient PlatformApiClient { get; set; } = null!;
+    [Inject] private NavigationManager NavigationManager { get; set; } = null!;
 
     private readonly List<CollectionPointDto> _collectionPoints = [];
+    private readonly List<ManagedDataDefinitionDto> _definitions = [];
+    private Dictionary<Guid, ManagedDataDefinitionDto> _definitionsByPoint = [];
     private IReadOnlyList<AdminDomainDto> _domains = [];
     private HashSet<Guid> _enabledDomainIds = [];
     private DomainFilters _draftFilters;
@@ -19,6 +22,7 @@ public partial class CollectionPoints
     private int _currentPage;
     private bool _pointsLoaded;
     private bool _domainsLoaded;
+    private bool _definitionsLoaded;
     private Guid _ownerDomainId;
     private IReadOnlyCollection<Guid> _sharedDomainIds = [];
     private Guid? _editingId;
@@ -26,16 +30,22 @@ public partial class CollectionPoints
     private string _name = string.Empty;
     private string _protocol = "Modbus TCP";
     private string _endpoint = string.Empty;
+    private string _source = "Server";
     private bool _isEnabled = true;
     private bool _isLoading;
     private bool _isDeleting;
     private bool _isEditorOpen;
+    private bool _isNodeEditorOpen;
+    private Guid? _editingDefinitionId;
+    private CollectionPointDto? _detailsPoint;
     private bool _isDeleteConfirmOpen;
+    private bool _isArchiveConfirmOpen;
     private string? _message;
     private Severity _messageSeverity = Severity.Info;
     private CollectionPointDto? _pendingDeletePoint;
+    private ManagedDataDefinitionDto? _pendingArchiveDefinition;
 
-    private IReadOnlyList<CollectionPointDto> FilteredPoints => !_domainsLoaded || _appliedFilters == default
+    private IReadOnlyList<CollectionPointDto> FilteredPoints => _appliedFilters == default
         ? _collectionPoints
         : _collectionPoints.Where(MatchesFilters).ToArray();
 
@@ -43,8 +53,35 @@ public partial class CollectionPoints
     {
         return (_appliedFilters.OwnerId is not { } ownerId || point.OwnerDomainId == ownerId) &&
                (_appliedFilters.SharedId is not { } sharedId || point.SharedDomainIds?.Contains(sharedId) == true) &&
-               (!_appliedFilters.NoVisibleDomain || !HasVisibleDomain(point));
+               (!_appliedFilters.NoVisibleDomain || !HasVisibleDomain(point)) &&
+               (string.IsNullOrEmpty(_appliedFilters.CommunicationStatus) ||
+                string.Equals(point.CommunicationStatus, _appliedFilters.CommunicationStatus, StringComparison.Ordinal)) &&
+               MatchesSearch(point, DefinitionFor(point));
     }
+
+    private ManagedDataDefinitionDto? DefinitionFor(CollectionPointDto point) =>
+        _definitionsByPoint.GetValueOrDefault(point.Id);
+
+    private IReadOnlyList<ManagedDataDefinitionDto> UnboundDefinitions => _definitions
+        .Where(definition => definition.CollectionPointId is null ||
+                             _collectionPoints.All(point => point.Id != definition.CollectionPointId))
+        .Where(definition => _appliedFilters.OwnerId is null && _appliedFilters.SharedId is null &&
+                             !_appliedFilters.NoVisibleDomain &&
+                             string.IsNullOrEmpty(_appliedFilters.CommunicationStatus))
+        .Where(definition => MatchesText(definition.Code, _appliedFilters.Search) ||
+                             MatchesText(definition.Name, _appliedFilters.Search) ||
+                             MatchesText(definition.Identifier, _appliedFilters.Search))
+        .ToArray();
+
+    private bool MatchesSearch(CollectionPointDto point, ManagedDataDefinitionDto? definition) =>
+        string.IsNullOrWhiteSpace(_appliedFilters.Search) ||
+        MatchesText(point.Code, _appliedFilters.Search) || MatchesText(point.Name, _appliedFilters.Search) ||
+        MatchesText(definition?.Identifier, _appliedFilters.Search) ||
+        MatchesText(definition?.Department, _appliedFilters.Search) ||
+        MatchesText(definition?.ProcessCode, _appliedFilters.Search);
+
+    private static bool MatchesText(string? value, string? search) =>
+        string.IsNullOrWhiteSpace(search) || value?.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase) == true;
 
     private bool HasVisibleDomain(CollectionPointDto point)
     {
@@ -64,7 +101,8 @@ public partial class CollectionPoints
         ApplyFilters();
     }
 
-    private record struct DomainFilters(Guid? OwnerId, Guid? SharedId, bool NoVisibleDomain);
+    private record struct DomainFilters(Guid? OwnerId, Guid? SharedId, bool NoVisibleDomain,
+        string? CommunicationStatus, string? Search);
 
     private int EnabledCollectionPointCount => _collectionPoints.Count(point => point.IsEnabled);
 
@@ -78,6 +116,7 @@ public partial class CollectionPoints
         : "在整页表单中录入新的采集点信息，创建完成后会同步刷新列表。";
 
     private string SaveButtonText => _editingId.HasValue ? "保存更改" : "创建采集点";
+    private bool EditingBoundPoint => _editingId is { } id && _definitionsByPoint.ContainsKey(id);
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
@@ -97,6 +136,7 @@ public partial class CollectionPoints
             _collectionPoints.Clear();
             _collectionPoints.AddRange(await PlatformApiClient.GetCollectionPointsAsync());
             _pointsLoaded = true;
+            await LoadDefinitionsAsync();
             await LoadDomainsAsync();
         }
         catch (Exception ex)
@@ -107,6 +147,25 @@ public partial class CollectionPoints
         finally
         {
             _isLoading = false;
+        }
+    }
+
+    private async Task LoadDefinitionsAsync()
+    {
+        try
+        {
+            _definitionsLoaded = false;
+            _definitions.Clear();
+            _definitionsByPoint.Clear();
+            _definitions.AddRange(await PlatformApiClient.GetManagedDataDefinitionsAsync());
+            _definitionsByPoint = _definitions.Where(item => item.CollectionPointId.HasValue)
+                .ToDictionary(item => item.CollectionPointId!.Value);
+            _definitionsLoaded = true;
+        }
+        catch (Exception ex)
+        {
+            _message = $"采集配置加载失败，暂不能编辑或删除点位：{UserFacingErrors.Describe(ex)}";
+            _messageSeverity = Severity.Warning;
         }
     }
 
@@ -123,8 +182,9 @@ public partial class CollectionPoints
         catch (Exception ex)
         {
             _domainsLoaded = false;
-            ClearFilters();
-            _message = $"职能域加载失败，暂不能筛选或修改授权：{UserFacingErrors.Describe(ex)}";
+            _draftFilters = _draftFilters with { OwnerId = null, SharedId = null, NoVisibleDomain = false };
+            _appliedFilters = _appliedFilters with { OwnerId = null, SharedId = null, NoVisibleDomain = false };
+            _message = $"{_message} 职能域加载失败，暂不能按职能域筛选或修改授权：{UserFacingErrors.Describe(ex)}";
             _messageSeverity = Severity.Warning;
         }
     }
@@ -152,11 +212,13 @@ public partial class CollectionPoints
 
     private async Task EditAsync(CollectionPointDto point)
     {
+        _detailsPoint = null;
         _editingId = point.Id;
         _code = point.Code;
         _name = point.Name;
         _protocol = point.Protocol;
         _endpoint = point.Endpoint;
+        _source = point.Source;
         _isEnabled = point.IsEnabled;
         _ownerDomainId = point.OwnerDomainId ?? Guid.Empty;
         _sharedDomainIds = point.SharedDomainIds ?? [];
@@ -187,7 +249,7 @@ public partial class CollectionPoints
                 _protocol,
                 _endpoint,
                 _isEnabled,
-                "Server",
+                _source,
                 _domainsLoaded ? _ownerDomainId : null,
                 _domainsLoaded ? _sharedDomainIds : null);
 
@@ -271,6 +333,7 @@ public partial class CollectionPoints
         _name = string.Empty;
         _protocol = "Modbus TCP";
         _endpoint = string.Empty;
+        _source = "Server";
         _isEnabled = true;
         _ownerDomainId = Guid.Empty;
         _sharedDomainIds = [];
@@ -296,4 +359,81 @@ public partial class CollectionPoints
         ResetEditor();
         _isEditorOpen = false;
     }
+
+    private void OpenNodeEditor(ManagedDataDefinitionDto? definition = null)
+    {
+        _editingDefinitionId = definition?.Id;
+        _isNodeEditorOpen = true;
+        _message = null;
+    }
+
+    private void CancelNodeEditor()
+    {
+        _editingDefinitionId = null;
+        _isNodeEditorOpen = false;
+    }
+
+    private async Task OnNodeSaved(ManagedDataDefinitionDto saved)
+    {
+        CancelNodeEditor();
+        await LoadAsync();
+        _message = $"采集配置 {saved.Code} 已保存。";
+        _messageSeverity = Severity.Success;
+    }
+
+    private void OpenDetails(CollectionPointDto point)
+    {
+        if (DefinitionFor(point) is { } definition)
+        {
+            OpenNodeDetails(definition);
+            return;
+        }
+
+        _detailsPoint = point;
+    }
+
+    private void OpenNodeDetails(ManagedDataDefinitionDto definition) =>
+        NavigationManager.NavigateTo($"/managed-data-definitions/{definition.Id}?from=collection-points");
+
+    private void RequestArchive(ManagedDataDefinitionDto definition)
+    {
+        _pendingArchiveDefinition = definition;
+        _isArchiveConfirmOpen = true;
+    }
+
+    private async Task ConfirmArchiveAsync()
+    {
+        if (_pendingArchiveDefinition is not { } definition)
+        {
+            return;
+        }
+
+        _isDeleting = true;
+        try
+        {
+            bool deleted = await PlatformApiClient.DeleteManagedDataDefinitionAsync(definition.Id);
+            await LoadAsync();
+            _message = deleted ? $"采集配置 {definition.Code} 已归档，点位已停用，历史记录保留。" : "采集配置不存在或已归档。";
+            _messageSeverity = deleted ? Severity.Success : Severity.Warning;
+        }
+        catch (Exception ex)
+        {
+            _message = $"归档采集配置失败：{UserFacingErrors.Describe(ex)}";
+            _messageSeverity = Severity.Error;
+        }
+        finally
+        {
+            _pendingArchiveDefinition = null;
+            _isArchiveConfirmOpen = false;
+            _isDeleting = false;
+        }
+    }
+
+    private static Color CommunicationColor(string status) => status switch
+    {
+        "在线" => Color.Success,
+        "离线" => Color.Error,
+        "停用" => Color.Warning,
+        _ => Color.Info
+    };
 }

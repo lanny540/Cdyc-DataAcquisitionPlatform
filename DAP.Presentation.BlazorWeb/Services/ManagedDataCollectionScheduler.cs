@@ -83,7 +83,9 @@ public sealed class ManagedDataCollectionScheduler(
         IReadOnlyCollection<ManagedDataDefinitionDto> definitions =
             await platformService.GetManagedDataDefinitionsAsync(cancellationToken);
 
-        ManagedDataDefinitionDto[] scheduled = GetDefinitionsToDispatch(definitions).ToArray();
+        HashSet<string> supportedTypes = scope.ServiceProvider.GetServices<IAcquisitionExecutor>()
+            .Select(executor => executor.AcquisitionType).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        ManagedDataDefinitionDto[] scheduled = GetDefinitionsToDispatch(definitions, supportedTypes).ToArray();
         HashSet<Guid> scheduledIds = scheduled.Select(definition => definition.Id).ToHashSet();
         foreach (Guid id in _schedule.Keys.Where(id => !scheduledIds.Contains(id)))
         {
@@ -179,12 +181,11 @@ public sealed class ManagedDataCollectionScheduler(
         }
     }
 
-    private static IOrderedEnumerable<ManagedDataDefinitionDto> GetDefinitionsToDispatch(
-        IReadOnlyCollection<ManagedDataDefinitionDto> definitions)
+    internal static IOrderedEnumerable<ManagedDataDefinitionDto> GetDefinitionsToDispatch(
+        IReadOnlyCollection<ManagedDataDefinitionDto> definitions, IReadOnlySet<string> supportedTypes)
     {
         return definitions
-            .Where(item => item.IsEnabled && string.Equals(
-                item.AcquisitionType.Trim(), AcquisitionServerCatalog.Historian, StringComparison.OrdinalIgnoreCase))
+            .Where(item => item.IsEnabled && supportedTypes.Contains(item.AcquisitionType.Trim()))
             .OrderBy(item => item.CollectionIntervalSeconds)
             .ThenBy(item => item.Code);
     }

@@ -1,9 +1,50 @@
 @page "/collection-points"
 
-<PageTitle>点位配置</PageTitle>
+<PageTitle>采集点管理</PageTitle>
 
 <MudStack Class="platform-page-shell" Spacing="2">
-    @if (_isEditorOpen)
+    @if (_isNodeEditorOpen)
+    {
+        @if (_editingDefinitionId is null)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
+                如果编码与独立点位相同，将关联该点位并以采集配置更新名称、协议和地址；点位启停与职能域授权保持不变。
+            </MudAlert>
+        }
+        <ManagedDataDefinitionEditor DefinitionId="_editingDefinitionId"
+                                     OnSaved="OnNodeSaved" OnCancel="CancelNodeEditor"/>
+    }
+    else if (_detailsPoint is not null)
+    {
+        <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap">
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.h4">@_detailsPoint.Name</MudText>
+                    <MudText Typo="Typo.body1">独立采集点详情，当前未关联采集配置。</MudText>
+                </MudStack>
+                <MudButton Variant="Variant.Text" Color="Color.Secondary"
+                           StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="@(() => _detailsPoint = null)">
+                    返回列表
+                </MudButton>
+            </MudStack>
+        </MudPaper>
+        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-info pa-4" Elevation="0">
+            <MudStack Spacing="2">
+                <MudText Typo="Typo.h6">采集点信息</MudText>
+                <MudText Typo="Typo.body2">编码：<span class="platform-inline-code">@_detailsPoint.Code</span></MudText>
+                <MudText Typo="Typo.body2">数据标识：未配置采集节点</MudText>
+                <MudText Typo="Typo.body2">协议：@_detailsPoint.Protocol</MudText>
+                <MudText Typo="Typo.body2">端点：<span class="platform-inline-code">@_detailsPoint.Endpoint</span></MudText>
+                <MudText Typo="Typo.body2">通信状态：@_detailsPoint.CommunicationStatus</MudText>
+                <MudText Typo="Typo.body2">点位状态：@(_detailsPoint.IsEnabled ? "启用" : "停用")</MudText>
+                <MudText Typo="Typo.body2">归属：@DescribeOwnerDomain(_detailsPoint)</MudText>
+                <MudText Typo="Typo.body2">共享：@DescribeSharedDomains(_detailsPoint)</MudText>
+                <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
+                           OnClick="@(() => EditAsync(_detailsPoint))">编辑点位与授权</MudButton>
+            </MudStack>
+        </MudPaper>
+    }
+    else if (_isEditorOpen)
     {
         @* —— 整页编辑视图：与采集服务器页一致，替代原抽屉弹窗 —— *@
         <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
@@ -39,6 +80,7 @@
                     <MudItem xs="12" md="6">
                         <MudTextField Margin="Margin.Dense" Label="采集点编码"
                                       @bind-Value="_code"
+                                      Disabled="EditingBoundPoint"
                                       Variant="Variant.Outlined"
                                       Immediate="true"
                                       Placeholder="例如 CP-001"/>
@@ -46,6 +88,7 @@
                     <MudItem xs="12" md="6">
                         <MudTextField Margin="Margin.Dense" Label="采集点名称"
                                       @bind-Value="_name"
+                                      Disabled="EditingBoundPoint"
                                       Variant="Variant.Outlined"
                                       Immediate="true"
                                       Placeholder="输入便于识别的点位名称"/>
@@ -53,6 +96,7 @@
                     <MudItem xs="12" md="6">
                         <MudTextField Margin="Margin.Dense" Label="采集协议"
                                       @bind-Value="_protocol"
+                                      Disabled="EditingBoundPoint"
                                       Variant="Variant.Outlined"
                                       Immediate="true"
                                       Placeholder="例如 Modbus TCP"/>
@@ -60,6 +104,7 @@
                     <MudItem xs="12" md="6">
                         <MudTextField Margin="Margin.Dense" Label="采集端点"
                                       @bind-Value="_endpoint"
+                                      Disabled="EditingBoundPoint"
                                       Variant="Variant.Outlined"
                                       Immediate="true"
                                       Placeholder="例如 192.168.1.10:502"/>
@@ -92,6 +137,10 @@
                         </MudSelect>
                     </MudItem>
                 </MudGrid>
+                @if (EditingBoundPoint)
+                {
+                    <MudText Typo="Typo.body2">编码、名称、协议与地址由采集配置维护；点位启用与职能域授权在此单独管理。</MudText>
+                }
                 <MudSwitch T="bool" @bind-Value="_isEnabled" Color="Color.Primary">启用采集点</MudSwitch>
             </MudStack>
         </MudPaper>
@@ -107,9 +156,12 @@
                     <MudButton Variant="Variant.Text" Color="Color.Secondary" OnClick="CancelEditor">
                         取消
                     </MudButton>
-                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="ResetEditor">
-                        清空
-                    </MudButton>
+                    @if (!_editingId.HasValue)
+                    {
+                        <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="ResetEditor">
+                            清空
+                        </MudButton>
+                    }
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">
                         @SaveButtonText
                     </MudButton>
@@ -124,11 +176,9 @@
             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
                       Spacing="3">
                 <MudStack Spacing="0">
-                    @* 页面标题与左侧菜单保持一致：菜单叫「点位配置」，进来却叫「采集点配置管理」，
-                       用户会怀疑点错了入口。 *@
-                    <MudText Typo="Typo.h4" GutterBottom="true">点位配置</MudText>
+                    <MudText Typo="Typo.h4" GutterBottom="true">采集点管理</MudText>
                     <MudText Typo="Typo.body1" Class="collection-points-hero-description">
-                        管理采集端点、通信协议与启用状态。
+                        统一查看采集配置、通信状态与职能域授权。
                     </MudText>
                     <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mt-2">
                         <MudChip T="string" Variant="Variant.Outlined"
@@ -145,9 +195,13 @@
                                OnClick="LoadAsync" Disabled="_isLoading">
                         刷新列表
                     </MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="OpenCreateEditor" Disabled="@(_isLoading || !_definitionsLoaded)">
+                        新增独立点位
+                    </MudButton>
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-                               OnClick="OpenCreateEditor" Disabled="_isLoading">
-                        新增采集点
+                               OnClick="@(() => OpenNodeEditor())" Disabled="@(_isLoading || !_definitionsLoaded)">
+                        新增采集配置
                     </MudButton>
                 </MudStack>
             </MudStack>
@@ -198,6 +252,19 @@
             </DialogActions>
         </MudDialog>
 
+        <MudDialog @bind-Visible="_isArchiveConfirmOpen" Options="PlatformDialogs.Confirm" AriaLabel="确认归档采集配置">
+            <DialogContent>
+                <MudText Typo="Typo.h6">确认归档采集配置</MudText>
+                <MudText Typo="Typo.body1">将归档 @_pendingArchiveDefinition?.Code，关联点位会停用，历史采集记录保留。</MudText>
+            </DialogContent>
+            <DialogActions>
+                <MudButton Variant="Variant.Text" Color="Color.Secondary" Disabled="_isDeleting"
+                           OnClick="@(() => { _isArchiveConfirmOpen = false; _pendingArchiveDefinition = null; })">取消</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Error" Disabled="_isDeleting"
+                           OnClick="ConfirmArchiveAsync">确认归档</MudButton>
+            </DialogActions>
+        </MudDialog>
+
         <MudPaper
             Class="platform-section-card platform-section-card--tinted platform-accent-info collection-points-table-card"
             Elevation="0">
@@ -221,9 +288,12 @@
                 }
             </MudStack>
 
-            <MudStack Row="true" AlignItems="AlignItems.End" Wrap="Wrap.Wrap" Spacing="2" Class="px-4 pb-4">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2" Class="px-4 pb-4">
+                <MudTextField T="string" Label="编码、名称或数据标识" @bind-Value="_draftFilters.Search"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" Class="platform-filter-select mb-2"
+                              Disabled="@(_isLoading || !_pointsLoaded)"/>
                 <MudSelect T="Guid?" Label="归属域" @bind-Value="_draftFilters.OwnerId" Clearable="true"
-                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="platform-filter-select"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="platform-filter-select mb-2"
                            Disabled="@(_isLoading || !_domainsLoaded)">
                     @foreach (AdminDomainDto domain in _domains)
                     {
@@ -231,20 +301,28 @@
                     }
                 </MudSelect>
                 <MudSelect T="Guid?" Label="共享给" @bind-Value="_draftFilters.SharedId" Clearable="true"
-                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="platform-filter-select"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="platform-filter-select mb-2"
                            Disabled="@(_isLoading || !_domainsLoaded)">
                     @foreach (AdminDomainDto domain in _domains)
                     {
                         <MudSelectItem T="Guid?" Value="@((Guid?)domain.Id)">@DomainLabel(domain)</MudSelectItem>
                     }
                 </MudSelect>
+                <MudSelect T="string" Label="通信状态" @bind-Value="_draftFilters.CommunicationStatus" Clearable="true"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="platform-filter-select mb-2"
+                           Disabled="@(_isLoading || !_pointsLoaded)">
+                    <MudSelectItem T="string" Value="@("在线")">在线</MudSelectItem>
+                    <MudSelectItem T="string" Value="@("离线")">离线</MudSelectItem>
+                    <MudSelectItem T="string" Value="@("停用")">停用</MudSelectItem>
+                    <MudSelectItem T="string" Value="@("未知")">未知</MudSelectItem>
+                </MudSelect>
                 <MudCheckBox T="bool" @bind-Value="_draftFilters.NoVisibleDomain" Label="仅无可见域"
                              Color="Color.Primary" Disabled="@(_isLoading || !_domainsLoaded)"/>
                 <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="ApplyFilters"
-                           Disabled="@(_isLoading || !_domainsLoaded)">查询
+                           Disabled="@(_isLoading || !_pointsLoaded)">查询
                 </MudButton>
                 <MudButton Color="Color.Secondary" Variant="Variant.Text" OnClick="ClearFilters"
-                           Disabled="@(_isLoading || !_domainsLoaded)">清空筛选
+                           Disabled="@(_isLoading || !_pointsLoaded)">清空筛选
                 </MudButton>
             </MudStack>
 
@@ -259,8 +337,10 @@
                       Class="platform-data-table collection-points-table">
                 <HeaderContent>
                     <MudTh>编码</MudTh>
+                    <MudTh>数据标识</MudTh>
                     <MudTh>名称</MudTh>
                     <MudTh>协议</MudTh>
+                    <MudTh>启用状态</MudTh>
                     <MudTh>通信状态</MudTh>
                     <MudTh>来源</MudTh>
                     <MudTh>更新时间</MudTh>
@@ -268,9 +348,25 @@
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd DataLabel="编码">
-                        <MudText Typo="Typo.body1" Class="platform-table-primary platform-inline-code">
-                            @context.Code
-                        </MudText>
+                        <MudTooltip Text="@($"编码：{context.Code}，点击查看详情")">
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                       Class="table-action-button platform-inline-code collection-point-identifier" Disabled="@(!_definitionsLoaded)"
+                                       OnClick="@(() => OpenDetails(context))">@context.Code</MudButton>
+                        </MudTooltip>
+                    </MudTd>
+                    <MudTd DataLabel="数据标识">
+                        @if (DefinitionFor(context) is { } dataDefinition)
+                        {
+                            <MudTooltip Text="@($"数据标识：{dataDefinition.Identifier}，点击查看详情")">
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                           Class="table-action-button platform-inline-code collection-point-identifier"
+                                           OnClick="@(() => OpenNodeDetails(dataDefinition))">@dataDefinition.Identifier</MudButton>
+                            </MudTooltip>
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.body2">@(_definitionsLoaded ? "未配置" : "加载失败")</MudText>
+                        }
                     </MudTd>
                     <MudTd DataLabel="名称">
                         <MudText Typo="Typo.body2" Class="platform-table-primary">@context.Name</MudText>
@@ -291,9 +387,24 @@
                             @context.Protocol
                         </MudChip>
                     </MudTd>
+                    <MudTd DataLabel="启用状态">
+                        <MudStack Spacing="1">
+                            <MudChip T="string" Color="@(context.IsEnabled ? Color.Success : Color.Warning)"
+                                     Variant="Variant.Outlined" Size="Size.Small">
+                                点位：@(context.IsEnabled ? "启用" : "停用")
+                            </MudChip>
+                            @if (DefinitionFor(context) is { } stateDefinition)
+                            {
+                                <MudChip T="string" Color="@(stateDefinition.IsEnabled ? Color.Success : Color.Warning)"
+                                         Variant="Variant.Outlined" Size="Size.Small">
+                                    采集：@(stateDefinition.IsEnabled ? "启用" : "停用")
+                                </MudChip>
+                            }
+                        </MudStack>
+                    </MudTd>
                     <MudTd DataLabel="通信状态">
                         <MudChip T="string"
-                                 Color="@(context.CommunicationStatus == "在线" ? Color.Success : Color.Error)"
+                                 Color="@CommunicationColor(context.CommunicationStatus)"
                                  Variant="Variant.Outlined" Size="Size.Small">
                             @context.CommunicationStatus
                         </MudChip>
@@ -311,18 +422,29 @@
                     </MudTd>
                     <MudTd DataLabel="操作" Class="table-action-cell">
                         <div class="table-action-grid table-action-grid--two">
+                            @if (DefinitionFor(context) is { } definition)
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                           Class="table-action-button" FullWidth="true"
+                                           OnClick="@(() => OpenNodeEditor(definition))">采集配置</MudButton>
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                                           Class="table-action-button" FullWidth="true"
+                                           OnClick="@(() => RequestArchive(definition))">归档配置</MudButton>
+                            }
                             <MudButton Size="Size.Small" Variant="Variant.Text"
                                        Color="Color.Primary"
                                        Class="table-action-button"
                                        FullWidth="true"
+                                       Disabled="@(!_definitionsLoaded)"
                                        StartIcon="@Icons.Material.Filled.Edit"
                                        OnClick="@(() => EditAsync(context))">
-                                编辑
+                                点位授权
                             </MudButton>
                             <MudButton Size="Size.Small" Variant="Variant.Text"
                                        Color="Color.Error"
                                        Class="table-action-button"
                                        FullWidth="true"
+                                       Disabled="@(!_definitionsLoaded || DefinitionFor(context) is not null)"
                                        StartIcon="@Icons.Material.Filled.DeleteOutline"
                                        OnClick="@(() => RequestDelete(context))">
                                 删除
@@ -349,5 +471,41 @@
                 </PagerContent>
             </MudTable>
         </MudPaper>
+        @if (_definitionsLoaded && UnboundDefinitions.Count > 0)
+        {
+            <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-warning pa-4" Elevation="0">
+                <MudText Typo="Typo.h6">未绑定采集点的配置</MudText>
+                <MudText Typo="Typo.body2">保存配置时会创建同编码点位；编码已被其他点位占用时将拒绝保存。</MudText>
+                <MudTable Items="UnboundDefinitions" Dense="true" Hover="true" Class="platform-data-table" RowsPerPage="10">
+                    <HeaderContent>
+                        <MudTh>编码</MudTh><MudTh>名称</MudTh><MudTh>数据标识</MudTh><MudTh>操作</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="编码">
+                            <MudTooltip Text="@($"编码：{context.Code}，点击查看详情")">
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                           Class="table-action-button platform-inline-code collection-point-identifier"
+                                           OnClick="@(() => OpenNodeDetails(context))">@context.Code</MudButton>
+                            </MudTooltip>
+                        </MudTd>
+                        <MudTd DataLabel="名称">@context.Name</MudTd>
+                        <MudTd DataLabel="数据标识">
+                            <MudTooltip Text="@($"数据标识：{context.Identifier}，点击查看详情")">
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                           Class="table-action-button platform-inline-code collection-point-identifier"
+                                           OnClick="@(() => OpenNodeDetails(context))">@context.Identifier</MudButton>
+                            </MudTooltip>
+                        </MudTd>
+                        <MudTd DataLabel="操作">
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                       Class="table-action-button" OnClick="@(() => OpenNodeEditor(context))">采集配置</MudButton>
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                                       Class="table-action-button" OnClick="@(() => RequestArchive(context))">归档配置</MudButton>
+                        </MudTd>
+                    </RowTemplate>
+                    <PagerContent><MudTablePager PageSizeOptions="@(new[] { 10, 20, 50 })" RowsPerPageString="每页条数"/></PagerContent>
+                </MudTable>
+            </MudPaper>
+        }
     }
 </MudStack>

@@ -64,6 +64,55 @@ public sealed class PlatformApiClient(HttpClient httpClient) : IPlatformApiClien
                ?? throw new InvalidOperationException("服务端未返回采集历史。");
     }
 
+    public async Task<CollectionReconciliationResult> CompareHistorianSamplesAsync(CollectionReconciliationQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        string url = FormattableString.Invariant(
+                         $"/api/collection-data/reconciliation?definitionId={query.DefinitionId:D}")
+                     + "&from=" + Uri.EscapeDataString(query.From.ToString("O"))
+                     + "&to=" + Uri.EscapeDataString(query.To.ToString("O"));
+        if (!string.IsNullOrWhiteSpace(query.DomainCode))
+        {
+            url += "&domain=" + Uri.EscapeDataString(query.DomainCode);
+        }
+
+        using HttpResponseMessage response = await httpClient.GetAsync(url, cancellationToken);
+        await PlatformHttpResponse.EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<CollectionReconciliationResult>(cancellationToken)
+               ?? throw new InvalidOperationException("服务端未返回采集对账结果。");
+    }
+
+    public async Task<CollectionStorageCapacityDto> GetCollectionStorageCapacityAsync(
+        CancellationToken cancellationToken = default)
+    {
+        using HttpResponseMessage response =
+            await httpClient.GetAsync("/api/collection-data/storage-capacity", cancellationToken);
+        await PlatformHttpResponse.EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<CollectionStorageCapacityDto>(cancellationToken)
+               ?? throw new InvalidOperationException("服务端未返回采集存储容量。");
+    }
+
+    public async Task<CollectionAlertEventPage> GetCollectionAlertEventsAsync(int page = 1, bool activeOnly = false,
+        CancellationToken cancellationToken = default)
+    {
+        using HttpResponseMessage response = await httpClient.GetAsync(
+            $"/api/alerts/events?page={Math.Max(1, page)}&active={activeOnly.ToString().ToLowerInvariant()}",
+            cancellationToken);
+        await PlatformHttpResponse.EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<CollectionAlertEventPage>(cancellationToken)
+               ?? throw new InvalidOperationException("服务端未返回告警事件。");
+    }
+
+    public async Task<CollectionAlertEventDto> AcknowledgeCollectionAlertAsync(Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        using HttpResponseMessage response =
+            await httpClient.PostAsync($"/api/alerts/events/{id:D}/acknowledge", null, cancellationToken);
+        await PlatformHttpResponse.EnsureSuccessAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<CollectionAlertEventDto>(cancellationToken)
+               ?? throw new InvalidOperationException("服务端未返回告警确认结果。");
+    }
+
     private async Task<T?> ReadCollectionAsync<T>(string url, CancellationToken cancellationToken)
     {
         try

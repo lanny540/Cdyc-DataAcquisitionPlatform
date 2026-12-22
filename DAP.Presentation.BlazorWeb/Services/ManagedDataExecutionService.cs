@@ -12,65 +12,23 @@ using Microsoft.Extensions.Options;
 
 namespace DAP.Presentation.BlazorWeb.Services;
 
-/// <summary>
-/// 定义后台数据定义执行能力。
-/// </summary>
-public interface IManagedDataExecutionService
-{
-    /// <summary>
-    /// 对指定数据定义执行调试读取。
-    /// </summary>
-    Task<ManagedDataExecutionResultDto> DebugReadAsync(Guid id, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// 对指定数据定义执行采集并入库。
-    /// </summary>
-    Task<ManagedDataExecutionResultDto> CollectAsync(Guid id, CancellationToken cancellationToken = default);
-}
-
-/// <summary>
-/// 提供后台数据定义执行实现。
-/// </summary>
-public sealed class ManagedDataExecutionService(
-    IManagedDataDefinitionRepository managedDataDefinitionRepository,
+/// <summary>GE Historian 执行器，保留窗口、分页及游标行为。</summary>
+public sealed class HistorianAcquisitionExecutor(
     IHistoryApiProxyService historyApiProxyService,
     IDataAcquisitionPlatformService platformService,
     IAcquisitionServerConnectionResolver serverConnectionResolver,
-    ILogger<ManagedDataExecutionService> logger,
+    ILogger<HistorianAcquisitionExecutor> logger,
     DataAcquisitionPlatformDbContext db,
     TimeProvider? timeProvider = null,
-    IOptions<ManagedDataSchedulerOptions>? schedulerOptions = null) : IManagedDataExecutionService
+    IOptions<ManagedDataSchedulerOptions>? schedulerOptions = null) : IAcquisitionExecutor
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
     private const int RawPageSize = 100;
     private const int MaxRawPages = 32;
 
-    public async Task<ManagedDataExecutionResultDto> DebugReadAsync(Guid id,
-        CancellationToken cancellationToken = default)
-    {
-        ManagedDataDefinition definition = await GetDefinitionAsync(id, cancellationToken);
-        return await ExecuteReadAsync(definition, "DebugRead", false, cancellationToken);
-    }
+    public string AcquisitionType => AcquisitionServerCatalog.Historian;
 
-    public async Task<ManagedDataExecutionResultDto> CollectAsync(Guid id,
-        CancellationToken cancellationToken = default)
-    {
-        ManagedDataDefinition definition = await GetDefinitionAsync(id, cancellationToken);
-        if (!definition.IsEnabled || definition.CollectionPointId is null)
-        {
-            return CreateFailureResult(
-                definition,
-                "Collect",
-                definition.AcquisitionType,
-                definition.ConnectionAddress,
-                "{}",
-                definition.IsEnabled ? "采集节点尚未绑定点位，无法执行采集入库。" : "当前数据定义已停用，无法执行采集入库。");
-        }
-
-        return await ExecuteReadAsync(definition, "Collect", true, cancellationToken);
-    }
-
-    private async Task<ManagedDataExecutionResultDto> ExecuteReadAsync(
+    public async Task<ManagedDataExecutionResultDto> ExecuteAsync(
         ManagedDataDefinition definition,
         string executionMode,
         bool persistRecord,
@@ -78,18 +36,7 @@ public sealed class ManagedDataExecutionService(
     {
         try
         {
-            return NormalizeAcquisitionType(definition.AcquisitionType) switch
-            {
-                "Historian API" => await ExecuteHistorianAsync(definition, executionMode, persistRecord,
-                    cancellationToken),
-                _ => CreateFailureResult(
-                    definition,
-                    executionMode,
-                    definition.AcquisitionType,
-                    definition.ConnectionAddress,
-                    "{}",
-                    $"采集方式 {definition.AcquisitionType} 的执行器暂未实现。")
-            };
+            return await ExecuteHistorianAsync(definition, executionMode, persistRecord, cancellationToken);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -302,8 +249,7 @@ public sealed class ManagedDataExecutionService(
                         .SetProperty(point => point.LastSuccessfulCommunicationAt, communicatedAt)
                         .SetProperty(point => point.UpdatedAt, communicatedAt), cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
-                PlatformMetrics.RecordRawSamplesInserted(insertedCount);
-                PlatformMetrics.RecordCollectionExecutionDuration(
+                PlatformMetrics.RecordRawWindowLag(
                     Math.Max(0, (_clock.GetUtcNow() - end).TotalSeconds));
                 return Completed($"原始数据窗口已同步，读取 {count} 条，新增 {insertedCount} 条。");
             }
@@ -336,6 +282,7 @@ public sealed class ManagedDataExecutionService(
 
             count += samples.Count;
             insertedCount += inserted;
+            PlatformMetrics.RecordRawSamplesInserted(inserted);
         }
 
         return Failed("原始数据窗口超过分页上限，采集进度未推进，请缩短原始数据查询窗口。");
@@ -402,17 +349,6 @@ public sealed class ManagedDataExecutionService(
             cancellationToken);
     }
 
-    private async Task<ManagedDataDefinition> GetDefinitionAsync(Guid id, CancellationToken cancellationToken)
-    {
-        ManagedDataDefinition? definition = await managedDataDefinitionRepository.GetByIdAsync(id, cancellationToken);
-        return definition ?? throw new InvalidOperationException("指定的后台数据定义不存在。");
-    }
-
-    private static string NormalizeAcquisitionType(string acquisitionType)
-    {
-        return string.IsNullOrWhiteSpace(acquisitionType) ? string.Empty : acquisitionType.Trim();
-    }
-
     private static Dictionary<string, string> ParseConfiguration(string configurationJson)
     {
         if (string.IsNullOrWhiteSpace(configurationJson))
@@ -438,7 +374,7 @@ public sealed class ManagedDataExecutionService(
         }
     }
 
-    private static IReadOnlyList<ParsedHistorianValue> ExtractSamples(string payloadJson, string expectedIdentifier,
+    internal static IReadOnlyList<ParsedHistorianValue> ExtractSamples(string payloadJson, string expectedIdentifier,
         bool strict = false)
     {
         if (string.IsNullOrWhiteSpace(payloadJson))
@@ -486,7 +422,7 @@ public sealed class ManagedDataExecutionService(
             : [];
     }
 
-    private static bool IsEmptyRawPage(string payload, string expectedIdentifier)
+    internal static bool IsEmptyRawPage(string payload, string expectedIdentifier)
     {
         using JsonDocument document = JsonDocument.Parse(payload);
         return IsEmptyRawPage(document.RootElement, expectedIdentifier);
@@ -640,5 +576,5 @@ public sealed class ManagedDataExecutionService(
             errorMessage);
     }
 
-    private sealed record ParsedHistorianValue(decimal Value, DateTimeOffset? SampledAt);
+    internal sealed record ParsedHistorianValue(decimal Value, DateTimeOffset? SampledAt);
 }

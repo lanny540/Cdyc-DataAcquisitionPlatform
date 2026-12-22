@@ -44,6 +44,7 @@ public interface IConnectionDiagnosticsService
 public sealed class ConnectionDiagnosticsService(
     DataAcquisitionPlatformDbContext dbContext,
     IAcquisitionServerProbeService probeService,
+    IAcquisitionServerConnectionResolver resolver,
     ILogger<ConnectionDiagnosticsService> logger) : IConnectionDiagnosticsService
 {
     private const int DefaultRequestTimeoutSeconds = 30;
@@ -107,16 +108,19 @@ public sealed class ConnectionDiagnosticsService(
             return validationResult;
         }
 
-        validationResult = ValidateModbusConnectionTestRequest(request, acquisitionType, address);
-        if (validationResult is not null)
+        // 节点测试沿用服务器的凭据与接口路径配置，只需提供节点自身的采集信息。
+        ServerConnectionSettings? settings = boundServer is null ? null
+            : await resolver.ResolveAsync(boundServer.Id, acquisitionType, cancellationToken);
+        if (boundServer is not null && settings is null)
         {
-            return validationResult;
+            return new ManagedDataConnectionTestResultDto(acquisitionType, address, false,
+                "采集服务器已停用或不存在，无法测试节点。", DateTimeOffset.UtcNow,
+                "采集服务器不可用。");
         }
 
-        // 节点测试沿用服务器的凭据与接口路径配置，只需提供节点自身的采集信息。
-        Dictionary<string, string> serverConfiguration = boundServer is null
+        Dictionary<string, string> serverConfiguration = settings is null
             ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            : ParseJsonDictionary(boundServer.ConfigurationJson);
+            : new Dictionary<string, string>(settings.Configuration, StringComparer.OrdinalIgnoreCase);
 
         Dictionary<string, string> nodeConfiguration = ParseJsonDictionary(request.ConfigurationJson);
         string? requestPath = nodeConfiguration.GetValueOrDefault("apiPath");
@@ -280,32 +284,6 @@ public sealed class ConnectionDiagnosticsService(
                 DateTimeOffset.UtcNow,
                 "参数不完整。")
             : null;
-    }
-
-    private static ManagedDataConnectionTestResultDto? ValidateModbusConnectionTestRequest(
-        ManagedDataDefinitionUpsertRequest request,
-        string acquisitionType,
-        string address)
-    {
-        if (!string.Equals(acquisitionType, "Modbus", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        Dictionary<string, string> configuration = ParseJsonDictionary(request.ConfigurationJson);
-        string variant = GetValueOrDefault(configuration, "protocolVariant", "RTU");
-        if (!string.Equals(variant, "RTU", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        return new ManagedDataConnectionTestResultDto(
-            acquisitionType,
-            address,
-            false,
-            "当前仅支持基于网络地址的连接测试，Modbus RTU 串口连接暂不支持在 Web 端自动探测。",
-            DateTimeOffset.UtcNow,
-            "不支持串口自动探测。");
     }
 
     private static string BuildStatusMessage(ServerConnectionStatusDto server, bool isReachable)

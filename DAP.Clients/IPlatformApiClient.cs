@@ -32,6 +32,17 @@ public interface IPlatformApiClient
     Task<CollectionHistoryPage> GetCollectionHistoryAsync(CollectionHistoryQuery query,
         CancellationToken cancellationToken = default);
 
+    Task<CollectionReconciliationResult> CompareHistorianSamplesAsync(CollectionReconciliationQuery query,
+        CancellationToken cancellationToken = default);
+
+    Task<CollectionStorageCapacityDto> GetCollectionStorageCapacityAsync(CancellationToken cancellationToken = default);
+
+    Task<CollectionAlertEventPage> GetCollectionAlertEventsAsync(int page = 1, bool activeOnly = false,
+        CancellationToken cancellationToken = default);
+
+    Task<CollectionAlertEventDto> AcknowledgeCollectionAlertAsync(Guid id,
+        CancellationToken cancellationToken = default);
+
     Task<CollectionPointDto> UpsertCollectionPointAsync(CollectionPointUpsertRequest request,
         CancellationToken cancellationToken = default);
 

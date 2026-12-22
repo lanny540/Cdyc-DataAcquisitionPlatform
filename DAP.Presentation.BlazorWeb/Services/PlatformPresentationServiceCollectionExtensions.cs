@@ -103,6 +103,9 @@ public static class PlatformPresentationServiceCollectionExtensions
         });
 
         services.AddHttpClient("AcquisitionServerProbe", client => { client.Timeout = TimeSpan.FromSeconds(30); });
+        services.AddHttpClient(HttpAcquisitionExecutor.HttpClientName,
+                client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
         services.AddSingleton(_ =>
         {
@@ -138,6 +141,9 @@ public static class PlatformPresentationServiceCollectionExtensions
         services.AddScoped<IAcquisitionServerProbeService, AcquisitionServerProbeService>();
         // 采集点的运行状态写入（数据面，不做权限判定）：调度器与手动采集共用。
         services.AddScoped<CollectionPointStateSynchronizer>();
+        services.AddScoped<IAcquisitionExecutor, HistorianAcquisitionExecutor>();
+        services.AddScoped<IAcquisitionExecutor, HttpAcquisitionExecutor>();
+        services.AddScoped<IAcquisitionExecutor, ModbusAcquisitionExecutor>();
         services.AddScoped<IManagedDataExecutionService, ManagedDataExecutionService>();
         services.AddScoped<IConnectionDiagnosticsService, ConnectionDiagnosticsService>();
 
@@ -146,6 +152,9 @@ public static class PlatformPresentationServiceCollectionExtensions
         // 装饰器内部按请求开 scope 取操作者与审计管道，自身生命周期与被包装服务一致。
         services.AddScoped<ICurrentUserContext, PlatformCurrentUserContext>();
         services.AddScoped<CollectionDataAccessService>();
+        services.AddScoped<HistorianReconciliationService>();
+        services.AddScoped<CollectionStorageCapacityService>();
+        services.AddScoped<CollectionAlertEventService>();
         services.AddScoped<AuditLogWriter>();
         services.AddScoped<AdminDomainService>();
         services.AddScoped<AdminUserService>();
@@ -176,6 +185,7 @@ public static class PlatformPresentationServiceCollectionExtensions
         services.AddScoped<IParkEnergyQueryService, AuditedParkEnergyQueryService>();
         services.AddScoped<IPlatformApiClient, ServerPlatformApiClient>();
         services.AddHostedService<ManagedDataCollectionScheduler>();
+        services.AddHostedService<MqttCollectionService>();
 
         return services;
     }
@@ -228,6 +238,9 @@ internal static class ConnectionStringResolver
 internal sealed class ServerPlatformApiClient(
     IDataAcquisitionPlatformService platformService,
     CollectionDataAccessService collectionDataAccess,
+    HistorianReconciliationService reconciliation,
+    CollectionStorageCapacityService storageCapacity,
+    CollectionAlertEventService collectionAlerts,
     IHistoryApiProxyService historyApiProxyService,
     IAcquisitionServerConnectionResolver serverConnectionResolver,
     IAcquisitionServerService acquisitionServerService,
@@ -269,6 +282,30 @@ internal sealed class ServerPlatformApiClient(
         CancellationToken cancellationToken = default)
     {
         return ReadCollectionAsync(() => collectionDataAccess.ReadHistoryAsync(query, cancellationToken));
+    }
+
+    public Task<CollectionReconciliationResult> CompareHistorianSamplesAsync(CollectionReconciliationQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        return ReadCollectionAsync(() => reconciliation.CompareAsync(query, cancellationToken));
+    }
+
+    public Task<CollectionStorageCapacityDto> GetCollectionStorageCapacityAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return ReadCollectionAsync(() => storageCapacity.ReadAsync(cancellationToken));
+    }
+
+    public Task<CollectionAlertEventPage> GetCollectionAlertEventsAsync(int page = 1, bool activeOnly = false,
+        CancellationToken cancellationToken = default)
+    {
+        return ReadCollectionAsync(() => collectionAlerts.ReadAsync(page, activeOnly, cancellationToken));
+    }
+
+    public Task<CollectionAlertEventDto> AcknowledgeCollectionAlertAsync(Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        return ReadCollectionAsync(() => collectionAlerts.AcknowledgeAsync(id, cancellationToken));
     }
 
     private static async Task<T> ReadCollectionAsync<T>(Func<Task<T>> read)

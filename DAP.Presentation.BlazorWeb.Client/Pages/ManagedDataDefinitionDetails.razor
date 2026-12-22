@@ -36,6 +36,14 @@
                     <MudText Typo="Typo.h6" Class="platform-card-title">节点配置摘要</MudText>
                     <MudStack Spacing="1">
                         <div class="node-details-drawer-card">
+                            <MudText Typo="Typo.caption" Class="node-details-section-label">编码</MudText>
+                            <MudText Typo="Typo.body2" Class="node-details-monospace">@_details.Definition.Code</MudText>
+                        </div>
+                        <div class="node-details-drawer-card">
+                            <MudText Typo="Typo.caption" Class="node-details-section-label">数据标识</MudText>
+                            <MudText Typo="Typo.body2" Class="node-details-monospace">@_details.Definition.Identifier</MudText>
+                        </div>
+                        <div class="node-details-drawer-card">
                             <MudText Typo="Typo.caption" Class="node-details-section-label">连接地址
                             </MudText>
                             <MudText Typo="Typo.body2" Class="node-details-monospace">
@@ -46,7 +54,7 @@
                             <MudText Typo="Typo.caption" Class="node-details-section-label">采集频次
                             </MudText>
                             <MudText Typo="Typo.body2">
-                                @($"每 {FormatInterval(_details.Definition.CollectionIntervalSeconds)} 读取 1 次")
+                                @(IsMqttNode ? "消息到达时采集" : $"每 {FormatInterval(_details.Definition.CollectionIntervalSeconds)} 读取 1 次")
                             </MudText>
                         </div>
                         <div class="node-details-drawer-card">
@@ -131,7 +139,7 @@
                     <MudButton Variant="Variant.Text" Color="Color.Secondary"
                                StartIcon="@Icons.Material.Filled.ArrowBack"
                                Class="node-details-back-button" OnClick="GoBack">
-                        返回后台数据管理
+                        返回@(From == "collection-points" ? "采集点管理" : "点位数据管理")
                     </MudButton>
                 </div>
 
@@ -141,6 +149,12 @@
                         @if (_details is not null)
                         {
                             <MudText Typo="Typo.h4">@_details.Definition.Name</MudText>
+                            <MudText Typo="Typo.body2" Class="node-details-monospace">
+                                编码：@_details.Definition.Code
+                            </MudText>
+                            <MudText Typo="Typo.body2" Class="node-details-monospace">
+                                数据标识：@_details.Definition.Identifier
+                            </MudText>
                             <MudText Typo="Typo.body1" Class="node-details-subtitle">
                                 按采集频次刷新当前值，查看已入库数据的历史趋势与采样明细。
                             </MudText>
@@ -191,6 +205,8 @@
                                    Disabled="_isLoading || _isExecuting" OnClick="@(() => LoadAsync())">
                             刷新详情
                         </MudButton>
+                        @if (!IsMqttNode)
+                        {
                         <MudButton Variant="Variant.Outlined" Color="Color.Info"
                                    StartIcon="@Icons.Material.Filled.PlayCircleOutline"
                                    Disabled="_isLoading || _isExecuting || _details is null"
@@ -203,6 +219,7 @@
                                    OnClick="@(() => ExecuteAsync(true))">
                             @(_isExecuting ? "执行中..." : "立即采集")
                         </MudButton>
+                        }
                     </MudStack>
                 </MudStack>
             </MudPaper>

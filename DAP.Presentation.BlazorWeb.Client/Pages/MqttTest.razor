@@ -9,10 +9,10 @@
             <MudStack Spacing="0">
                 <MudText Typo="Typo.h4" GutterBottom="true">MQTT 测试</MudText>
                 <MudText Typo="Typo.body1">
-                    对 Broker 发起一次连通性探测，记录实际访问目标、返回状态与耗时。
+                    对 Broker 发起 MQTT 连接与认证测试，不发布或读取消息。
                 </MudText>
             </MudStack>
-            <MudChip T="string" Variant="Variant.Outlined" Color="Color.Tertiary">网络层探测</MudChip>
+            <MudChip T="string" Variant="Variant.Outlined" Color="Color.Tertiary">MQTT 握手</MudChip>
         </MudStack>
     </MudPaper>
 
@@ -42,11 +42,11 @@
                 <MudStack Spacing="3" Class="mt-2">
                     <MudTextField @bind-Value="_address" Label="Broker 地址" Variant="Variant.Outlined"
                                   Margin="Margin.Dense" Required="true"
-                                  HelperText="支持 mqtt:// 与 mqtts://，也可直接填写 host:port。"/>
+                                  HelperText="请使用 mqtt:// 或 mqtts://。"/>
                     <MudTextField @bind-Value="_clientId" Label="ClientId" Variant="Variant.Outlined"
-                                  Margin="Margin.Dense" HelperText="仅作标识，不影响网络层探测结果。"/>
+                                  Margin="Margin.Dense" HelperText="测试使用临时 ClientId，避免中断现有客户端。"/>
                     <MudTextField @bind-Value="_username" Label="用户名" Variant="Variant.Outlined"
-                                  Margin="Margin.Dense" HelperText="可选，凭据不在网络层校验。"/>
+                                  Margin="Margin.Dense" HelperText="可选，用于 Broker 认证。"/>
                     <MudTextField @bind-Value="_password" Label="密码" Variant="Variant.Outlined"
                                   Margin="Margin.Dense" InputType="InputType.Password" HelperText="可选。"
                                   Immediate="true"/>

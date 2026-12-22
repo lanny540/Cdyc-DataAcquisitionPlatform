@@ -30,7 +30,7 @@
         </MudPaper>
 
         <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
-            基础地址只填写主机与端口（例如 http://10.9.3.54:8080）。接口路径请在下方接口配置中单独维护，
+            基础地址请按所选类型的示例填写主机与端口。接口路径请在下方接口配置中单独维护，
             否则运行时会与接口路径重复拼接导致 404。
         </MudAlert>
 
@@ -64,7 +64,7 @@
                     <MudItem xs="12" md="6" lg="3">
                         <MudTextField Margin="Margin.Dense"
                                       Label="@(CurrentType?.AddressLabel ?? "服务器基础地址")"
-                                      Variant="Variant.Outlined" Immediate="true"
+                                      Variant="Variant.Outlined" Immediate="true" Required="true"
                                       Placeholder="@(CurrentType?.AddressPlaceholder)"
                                       @bind-Value="_address"/>
                     </MudItem>

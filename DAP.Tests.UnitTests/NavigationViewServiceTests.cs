@@ -99,6 +99,28 @@ public class NavigationViewServiceTests
         };
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task 统一采集点入口可见时隐藏旧菜单_否则保留旧入口(bool unifiedEnabled)
+    {
+        using SqliteTestDatabase database = new();
+        BusinessDomain domain = Domain("platform", "平台", 1, isSystem: true);
+        Seed(database, [domain],
+        [
+            Page(domain.Id, "collection-points", "采集点管理", 1, isEnabled: unifiedEnabled),
+            Page(domain.Id, "managed-data-definitions", "点位数据管理", 2)
+        ]);
+
+        NavigationDto navigation = await new NavigationViewService(HostingFakes.CreateScopeFactory(database))
+            .BuildAsync(SuperAdmin());
+        string[] keys = navigation.Domains.SelectMany(item => item.Groups)
+            .SelectMany(group => group.Pages).Select(page => page.PageKey).ToArray();
+
+        Assert.Equal(unifiedEnabled, keys.Contains("collection-points"));
+        Assert.Equal(!unifiedEnabled, keys.Contains("managed-data-definitions"));
+    }
+
     [Fact]
     public async Task 超管可见全部启用域_含系统域与空域_且不追加共享域()
     {

@@ -15,6 +15,37 @@
 - `修复`：缺陷修复、兼容性处理、异常问题修正。
 - `文档`：README、说明文档、注释、规范补充。
 
+## 2026-12-22
+
+### 新增
+
+- 采集执行器插件化：Historian、HTTP 快照、Modbus TCP 与 MQTT JSON 订阅共用 `IAcquisitionExecutor` 抽象接入定时调度；MQTT 采集作为常驻订阅服务运行。HTTP 快照支持点分隔 JSON 路径取值与源时间、Bearer/X-Api-Key 认证、1 MiB 响应上限且不跟随重定向；入库必须配置源时间路径。
+- 采集告警事件账本：新增 `collection_alert_events` 表（迁移 `AddCollectionAlertEvents`），事件、确认与通知尝试持久化；通知失败按冷却周期重试，未确认告警按周期重复提醒，确认后停止；评估经 PostgreSQL 咨询锁协调多实例。
+- 告警评估扩展到采集节点：从未成功通信、源数据陈旧（观察期为采集周期 3 倍且至少 60 秒）与 Historian Raw 游标积压（默认 30 分钟）三类规则；停用或解除绑定不发送恢复通知。
+- 告警事件查询与确认端点：`GET /api/alerts/events` 分页查看、`POST /api/alerts/events/{id}/acknowledge` 确认未关闭事件，确认写入操作审计。
+- Historian 采集对账端点与采集存储容量评估端点（`/api/collection-data/reconciliation`、`/storage-capacity`），仅系统管理权限可用。
+- 采集点管理页升级为汇总视图：按绑定 ID 关联采集配置与职能域授权，支持按通信状态筛选；新增采集配置使用已有独立点位编码时自动绑定该点位并同步名称、协议与地址，保留其启用状态与职能域授权。
+- 客户端接口扩展对账、存储容量与告警事件查询/确认方法（桌面端页面暂未接入）。
+- 新增 HTTP 执行器、Modbus TCP 读取、MQTT 采集、Historian 对账、Webhook 通知等测试，单测总数增至 1112 例（其中 10 例需真实 PostgreSQL 按环境跳过）。
+
+### 优化
+
+- 服务器连接探针扩展 Modbus 读取测试与 MQTT 真连接测试；节点连接诊断复用绑定服务器的解密凭据与接口路径配置。
+- 采集指标新增原始窗口滞后直方图 `platform_collection_raw_window_lag_seconds`（成功完成窗口时的观测，不代表失败节点当前积压）；样本计数改为按成功写入页累计。
+- Web 顶栏品牌区改为返回平台首页的链接并补齐焦点态，窄屏隐藏行为简化。
+- 采集调度与执行服务接入执行器抽象，`ManagedDataExecutionService` 按 `IAcquisitionExecutor` 分派。
+
+### 修复
+
+- PostgreSQL 读取仓储 `CollectionPointReadModel` 由 record 改为 init 属性类，修复含数组列查询的定位物化失败（Dapper 按列类型比对构造函数签名不匹配）。
+
+### 文档
+
+- README 更新备份与恢复要点、点位授权核对与采集点管理说明、HTTP 节点配置与限制、SQL 脚本迁移方案、告警事件与指标口径。
+- `docs/COLLECTION_SYSTEM_DESIGN.md` 转入"实施中"状态，明确继续完善但不按协议覆盖率依次开发的实施顺序与验收口径。
+- `docs/sql/01_schema.sql` 幂等迁移脚本补齐职能域共享、告警事件等对象，`03_verify.sql` 同步核验查询。
+- `DESIGN_SYSTEM.md` 页面主色登记同步（采集点管理、旧入口兼容）。
+
 ## 2026-12-09
 
 ### 新增

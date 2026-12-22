@@ -21,6 +21,7 @@ namespace DAP.Core.Shared.Contracts;
 /// <param name="UpdatedAt">最后更新时间。</param>
 /// <param name="ServerConnectionId">绑定的采集服务器标识。</param>
 /// <param name="ServerName">绑定的采集服务器名称。</param>
+/// <param name="CollectionPointId">绑定的采集点标识。</param>
 public sealed record ManagedDataDefinitionDto(
     Guid Id,
     string Code,
@@ -39,7 +40,8 @@ public sealed record ManagedDataDefinitionDto(
     bool IsEnabled,
     DateTimeOffset UpdatedAt,
     Guid? ServerConnectionId = null,
-    string? ServerName = null);
+    string? ServerName = null,
+    Guid? CollectionPointId = null);
 
 /// <summary>
 /// 表示后台数据定义的新增或更新请求。

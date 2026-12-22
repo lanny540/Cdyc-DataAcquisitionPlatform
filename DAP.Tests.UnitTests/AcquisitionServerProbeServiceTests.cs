@@ -5,6 +5,9 @@ using DAP.Presentation.BlazorWeb.Services;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using MQTTnet;
+using MQTTnet.Server;
+using System.Net.Sockets;
 
 namespace DAP.Tests.UnitTests;
 
@@ -190,6 +193,32 @@ public sealed class AcquisitionServerProbeServiceTests
 
         Assert.False(result.Success);
         Assert.Contains("串口", result.StatusMessage);
+    }
+
+    [Fact]
+    public async Task ProbeAsync_Mqtt_PerformsHandshakeAndSubscribes()
+    {
+        using TcpListener socket = new(IPAddress.Loopback, 0);
+        socket.Start();
+        int port = ((IPEndPoint)socket.LocalEndpoint).Port;
+        socket.Stop();
+        MqttFactory factory = new();
+        using MqttServer broker = factory.CreateMqttServer(new MqttServerOptionsBuilder()
+            .WithDefaultEndpoint().WithDefaultEndpointBoundIPAddress(IPAddress.Loopback)
+            .WithDefaultEndpointPort(port).Build());
+        await broker.StartAsync();
+        try
+        {
+            AcquisitionServerProbeResultDto result = await CreateService().ProbeAsync(
+                "MQTT", $"mqtt://127.0.0.1:{port}", new Dictionary<string, string>(), "test/topic");
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Contains("订阅成功", result.StatusMessage);
+            Assert.Contains("尚未验证消息内容", result.StatusMessage);
+        }
+        finally
+        {
+            await broker.StopAsync();
+        }
     }
 
     [Fact]

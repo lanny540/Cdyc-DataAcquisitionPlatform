@@ -1,3 +1,4 @@
+using System.Globalization;
 using DAP.Core.Shared.Contracts;
 
 namespace DAP.Core.Shared.Catalog;
@@ -71,7 +72,7 @@ public static class AcquisitionServerCatalog
     }
 
     private static readonly HashSet<string> SupportedAddressSchemes =
-        new(StringComparer.OrdinalIgnoreCase) { "http", "https", "tcp", "mqtt" };
+        new(StringComparer.OrdinalIgnoreCase) { "http", "https", "tcp", "mqtt", "mqtts" };
 
     private static readonly IReadOnlyList<AcquisitionServerTypeDescriptor> AllDescriptors =
     [
@@ -181,27 +182,23 @@ public static class AcquisitionServerCatalog
         new(
             Modbus,
             "Modbus",
-            "Modbus TCP 或 RTU 工业协议，按寄存器地址读取数值。",
+            "Modbus TCP 工业协议，按寄存器地址读取数值。",
             "连接地址",
-            "例如 192.168.1.10:502（TCP）或 COM3（RTU）",
-            "192.168.1.10:502",
+            "例如 tcp://192.168.1.10:502",
+            "tcp://192.168.1.10:502",
             "寄存器地址",
-            "例如 40001",
-            "Modbus 寄存器地址，支持 4xxxx 保持寄存器等常用写法。",
+            "例如 0 或 40001",
+            "填写零起始地址，或保持寄存器 40001 至 49999。采样时间为平台读取时间。",
             false,
             null,
             null,
             null,
             [
                 new AcquisitionServerFieldDescriptor("protocolVariant", "协议变体", AcquisitionServerFieldTypes.Select,
-                    false,
-                    HelperText: "串口 RTU 无法在 Web 端探测，建议使用 TCP。",
-                    DefaultValue: "TCP",
-                    Options: ["TCP", "RTU"], Group: "基础"),
+                    false, HelperText: "目前仅实现 TCP；RTU 配置可保留，但不支持采集。",
+                    DefaultValue: "TCP", Options: ["TCP", "RTU"], Group: "基础"),
                 new AcquisitionServerFieldDescriptor("baudRate", "波特率", AcquisitionServerFieldTypes.Number, false,
-                    "9600",
-                    "仅 RTU 串口需要。",
-                    "9600", Group: "基础"),
+                    "9600", "RTU 参数，仅保留已有配置。", "9600", Group: "基础"),
                 new AcquisitionServerFieldDescriptor("unitId", "默认从站地址", AcquisitionServerFieldTypes.Number, false,
                     "1",
                     "节点未单独指定时使用的从站地址。",
@@ -213,9 +210,15 @@ public static class AcquisitionServerCatalog
                     "留空时使用服务器上的默认从站地址。"),
                 new AcquisitionServerFieldDescriptor("registerDataType", "寄存器数据类型", AcquisitionServerFieldTypes.Select,
                     false,
-                    HelperText: "按设备手册选择对应类型。",
-                    DefaultValue: "Int16",
-                    Options: ["Int16", "UInt16", "Int32", "UInt32", "Float32", "Float64", "Bool"]),
+                    HelperText: "按设备手册选择；默认 UInt16。",
+                    DefaultValue: "UInt16",
+                    Options: ["Int16", "UInt16", "Int32", "UInt32", "Float32", "Float64"]),
+                new AcquisitionServerFieldDescriptor("functionCode", "寄存器类型", AcquisitionServerFieldTypes.Select,
+                    false, HelperText: "默认读取保持寄存器（功能码 03）。",
+                    DefaultValue: "3", Options: ["3", "4"]),
+                new AcquisitionServerFieldDescriptor("wordOrder", "字序", AcquisitionServerFieldTypes.Select,
+                    false, HelperText: "多寄存器数值按设备手册选择字序；默认高字在前。",
+                    DefaultValue: "BigEndian", Options: ["BigEndian", "LittleEndian"]),
                 new AcquisitionServerFieldDescriptor("scale", "比例系数", AcquisitionServerFieldTypes.Number, false,
                     "1",
                     "原始值乘以该系数得到工程值。",
@@ -238,20 +241,24 @@ public static class AcquisitionServerCatalog
             [
                 new AcquisitionServerFieldDescriptor("clientId", "ClientId", AcquisitionServerFieldTypes.Text, false,
                     "dap-collector",
-                    "MQTT 客户端标识。",
+                    "取前 5 位字母或数字作为前缀，系统追加实例标识避免相互踢出。",
                     "dap-collector", Group: "基础"),
                 new AcquisitionServerFieldDescriptor("username", "用户名", AcquisitionServerFieldTypes.Text, false,
                     HelperText: "可选。", Group: "认证"),
                 new AcquisitionServerFieldDescriptor("password", "密码", AcquisitionServerFieldTypes.Password, false,
-                    HelperText: "可选。", Group: "认证")
+                    HelperText: "可选。", Group: "认证"),
+                new AcquisitionServerFieldDescriptor("responseValuePath", "JSON 数值路径", AcquisitionServerFieldTypes.Text,
+                    false, "value", "点分路径，例如 data.value。", "value", Group: "解析"),
+                new AcquisitionServerFieldDescriptor("responseTimestampPath", "JSON 源时间路径", AcquisitionServerFieldTypes.Text,
+                    false, "timestamp", "时间必须包含时区，例如 2026-12-22T12:00:00Z。", "timestamp", Group: "解析")
             ],
             [
                 new AcquisitionServerFieldDescriptor("qos", "QoS", AcquisitionServerFieldTypes.Select, false,
                     HelperText: "订阅服务质量。",
                     DefaultValue: "0",
                     Options: ["0", "1", "2"]),
-                new AcquisitionServerFieldDescriptor("retain", "保留消息", AcquisitionServerFieldTypes.Boolean, false,
-                    HelperText: "是否订阅 retain 消息。",
+                new AcquisitionServerFieldDescriptor("retain", "接受保留消息", AcquisitionServerFieldTypes.Boolean, false,
+                    HelperText: "是否接受 Broker 在订阅时发送的保留消息。",
                     DefaultValue: "false")
             ]),
         new(
@@ -314,6 +321,10 @@ public static class AcquisitionServerCatalog
                     false,
                     "data.value",
                     "从返回报文中取值的 JSON 路径。", Group: "解析"),
+                new AcquisitionServerFieldDescriptor("responseTimestampPath", "源时间路径", AcquisitionServerFieldTypes.Text,
+                    false,
+                    "data.timestamp",
+                    "采集入库必须提供含时区的 ISO-8601 源时间；调试读取可留空。", Group: "解析"),
                 new AcquisitionServerFieldDescriptor("timeoutSeconds", "超时秒数", AcquisitionServerFieldTypes.Number,
                     false,
                     "15",
@@ -447,6 +458,38 @@ public static class AcquisitionServerCatalog
             }
         }
 
+        if (Uri.TryCreate(address, UriKind.Absolute, out Uri? endpoint))
+        {
+            if (descriptor.ServerType == Modbus && endpoint.Scheme != "tcp")
+            {
+                errors.Add("Modbus TCP 地址必须使用 tcp:// 并包含端口。");
+            }
+
+            if (descriptor.ServerType == Modbus && endpoint.Port <= 0)
+            {
+                errors.Add("Modbus TCP 地址必须包含有效端口。");
+            }
+
+            if (descriptor.ServerType == Mqtt && endpoint.Scheme is not ("mqtt" or "mqtts"))
+            {
+                errors.Add("MQTT 地址必须使用 mqtt:// 或 mqtts://。");
+            }
+
+            if (descriptor.ServerType is Modbus or Mqtt &&
+                (endpoint.UserInfo.Length > 0 || endpoint.AbsolutePath != "/" ||
+                 endpoint.Query.Length > 0 || endpoint.Fragment.Length > 0))
+            {
+                errors.Add("地址只能包含协议、主机与端口，凭据请填写在认证配置中。");
+            }
+        }
+
+        if (descriptor.ServerType == Modbus && configuration.TryGetValue("unitId", out string? unitId) &&
+            !string.IsNullOrWhiteSpace(unitId) &&
+            (!byte.TryParse(unitId, out byte parsedUnit) || parsedUnit is < 1 or > 247))
+        {
+            errors.Add("Modbus 默认从站地址必须为 1 至 247。");
+        }
+
         return errors;
     }
 
@@ -479,6 +522,81 @@ public static class AcquisitionServerCatalog
             if (!nodeConfiguration.TryGetValue(field.Key, out string? value) || string.IsNullOrWhiteSpace(value))
             {
                 errors.Add($"{field.Label}不能为空。");
+            }
+        }
+
+        if (descriptor.ServerType == Mqtt && !string.IsNullOrWhiteSpace(identifier) &&
+            (identifier.Contains('+') || identifier.Contains('#') || identifier.Contains('\0')))
+        {
+            errors.Add("MQTT Topic 必须是具体主题，不能包含通配符。");
+        }
+
+        if (descriptor.ServerType == Mqtt && nodeConfiguration.TryGetValue("qos", out string? qos) &&
+            !string.IsNullOrWhiteSpace(qos) && qos is not ("0" or "1" or "2"))
+        {
+            errors.Add("MQTT QoS 必须为 0、1 或 2。");
+        }
+
+        if (descriptor.ServerType == Mqtt && nodeConfiguration.TryGetValue("retain", out string? retain) &&
+            !string.IsNullOrWhiteSpace(retain) && !bool.TryParse(retain, out _))
+        {
+            errors.Add("MQTT 保留消息选项必须为 true 或 false。");
+        }
+
+        if (descriptor.ServerType == Modbus)
+        {
+            if (!int.TryParse(identifier, NumberStyles.None, CultureInfo.InvariantCulture, out int register) ||
+                register is < 0 or > 65535)
+            {
+                errors.Add("Modbus 寄存器地址必须为 0 至 65535 的整数。");
+            }
+
+            if (nodeConfiguration.TryGetValue("slaveId", out string? slave) && !string.IsNullOrWhiteSpace(slave) &&
+                (!byte.TryParse(slave, out byte id) || id is < 1 or > 247))
+            {
+                errors.Add("Modbus 从站地址必须为 1 至 247。");
+            }
+
+            if (nodeConfiguration.TryGetValue("scale", out string? scale) && !string.IsNullOrWhiteSpace(scale) &&
+                !decimal.TryParse(scale, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+            {
+                errors.Add("Modbus 比例系数必须为有效数字。");
+            }
+
+            if (nodeConfiguration.TryGetValue("registerDataType", out string? type) &&
+                !string.IsNullOrWhiteSpace(type) &&
+                type is not ("Int16" or "UInt16" or "Int32" or "UInt32" or "Float32" or "Float64"))
+            {
+                errors.Add("Modbus 寄存器数据类型不受支持。");
+            }
+
+            int registerCount = type switch
+            {
+                "Int32" or "UInt32" or "Float32" => 2,
+                "Float64" => 4,
+                _ => 1
+            };
+            if (register is >= 0 and <= 65535 && register is not (>= 40001 and <= 49999) &&
+                register + registerCount > 65536)
+            {
+                errors.Add("Modbus 寄存器地址和数据类型超出可读取范围。");
+            }
+
+            if (nodeConfiguration.TryGetValue("functionCode", out string? function) &&
+                !string.IsNullOrWhiteSpace(function) && function is not ("3" or "4"))
+            {
+                errors.Add("Modbus 寄存器类型必须为功能码 3 或 4。");
+            }
+
+            if (register is >= 40001 and <= 49999 && function == "4")
+            {
+                errors.Add("40001 格式仅适用于保持寄存器；输入寄存器请使用零起始地址。");
+            }
+
+            if (nodeConfiguration.TryGetValue("wordOrder", out string? order) &&
+                !string.IsNullOrWhiteSpace(order) && order is not ("BigEndian" or "LittleEndian"))
+            {
+                errors.Add("Modbus 字序不受支持。");
             }
         }
 
@@ -539,7 +657,7 @@ public static class AcquisitionServerCatalog
 
         if (!SupportedAddressSchemes.Contains(uri.Scheme))
         {
-            yield return $"{descriptor.AddressLabel}仅支持 http、https、tcp 或 mqtt 协议，当前为 {uri.Scheme}。";
+            yield return $"{descriptor.AddressLabel}仅支持 http、https、tcp、mqtt 或 mqtts 协议，当前为 {uri.Scheme}。";
         }
 
         // 地址只应到主机、端口与上下文路径；填入接口路径会在运行时与接口路径重复拼接。

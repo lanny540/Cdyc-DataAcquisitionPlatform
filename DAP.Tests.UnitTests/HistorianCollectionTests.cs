@@ -135,6 +135,66 @@ public sealed class HistorianCollectionTests
     }
 
     [Fact]
+    public async Task Raw_PageLimitKeepsProgressAndCommittedPagesCanReplay()
+    {
+        using SqliteTestDatabase database = new();
+        Guid id = await SeedAsync(database);
+        using DataAcquisitionPlatformDbContext db = database.CreateContext();
+        await db.ManagedDataDefinitions.ExecuteUpdateAsync(setters =>
+            setters.SetProperty(node => node.ConfigurationJson, """{"queryMode":"Raw"}"""));
+        FixedTimeProvider clock = new(SourceTime.AddMinutes(30).AddSeconds(5));
+        HistorianStub historian = new(SampleJson)
+        {
+            RawPage = request =>
+                $$"""[{"tagName":"Tag01","value":1,"timestamp":"{{SourceTime.AddSeconds(request.StartIndex):O}}"}]"""
+        };
+
+        ManagedDataExecutionResultDto failed = await RunAsync(database, id, historian, clock: clock);
+        Assert.False(failed.Success);
+        Assert.Contains("分页上限", failed.ErrorMessage);
+        Assert.Equal(32, historian.RawRequests.Count);
+        Assert.Equal(historian.RawRequests[0].StartTime,
+            await db.ManagedDataDefinitions.Select(node => node.HistorianReadThrough).SingleAsync());
+        Assert.Equal(32, await db.CollectionDataRecords.CountAsync());
+
+        historian.RawPage = request => request.StartIndex < 32
+            ? $$"""[{"tagName":"Tag01","value":99,"timestamp":"{{SourceTime.AddSeconds(request.StartIndex):O}}"}]"""
+            : "[]";
+        ManagedDataExecutionResultDto stillTooLarge = await RunAsync(database, id, historian, clock: clock);
+        Assert.False(stillTooLarge.Success);
+        Assert.Equal(32, await db.CollectionDataRecords.CountAsync());
+        Assert.All(await db.CollectionDataRecords.ToListAsync(), item => Assert.Equal(1m, item.Value));
+    }
+
+    [Fact]
+    public async Task Raw_ConfigurationChangePreventsWriteAndProgress()
+    {
+        using SqliteTestDatabase database = new();
+        Guid id = await SeedAsync(database);
+        using DataAcquisitionPlatformDbContext db = database.CreateContext();
+        await db.ManagedDataDefinitions.ExecuteUpdateAsync(setters =>
+            setters.SetProperty(node => node.ConfigurationJson, """{"queryMode":"Raw"}"""));
+        FixedTimeProvider clock = new(SourceTime.AddMinutes(30).AddSeconds(5));
+        HistorianStub historian = new(SampleJson)
+        {
+            RawPage = _ =>
+            {
+                db.ManagedDataDefinitions.ExecuteUpdate(setters =>
+                    setters.SetProperty(node => node.UpdatedAt, SourceTime.AddMinutes(1)));
+                return SampleJson;
+            }
+        };
+
+        ManagedDataExecutionResultDto result = await RunAsync(database, id, historian, clock: clock);
+
+        Assert.False(result.Success);
+        Assert.Contains("配置已变更", result.ErrorMessage);
+        Assert.False(await db.CollectionDataRecords.AnyAsync());
+        Assert.Equal(historian.RawRequests[0].StartTime,
+            await db.ManagedDataDefinitions.Select(node => node.HistorianReadThrough).SingleAsync());
+    }
+
+    [Fact]
     public async Task Collect_RejectsMissingTimestampButDebugReadStillWorks()
     {
         using SqliteTestDatabase database = new();
@@ -164,6 +224,26 @@ public sealed class HistorianCollectionTests
             .IngestCollectionDataAsync(new IngestCollectionDataRequest(code, "流量", 10m, "t/h", SourceTime)));
 
         Assert.False((await db.CollectionPoints.SingleAsync()).IsEnabled);
+        Assert.False(await db.CollectionDataRecords.AnyAsync());
+    }
+
+    [Fact]
+    public async Task BatchIngest_RejectsEmptyAndInconsistentSamples()
+    {
+        using SqliteTestDatabase database = new();
+        Guid id = await SeedAsync(database);
+        using DataAcquisitionPlatformDbContext db = database.CreateContext();
+        DataAcquisitionPlatformService writer = CreateWriter(db);
+        IngestCollectionDataRequest[] samples =
+        [
+            new(PointCode, "流量", 10m, "t/h", SourceTime),
+            new(PointCode, "流量", 11m, "kg", SourceTime.AddSeconds(1))
+        ];
+
+        await Assert.ThrowsAsync<CollectionDataRejectedException>(() =>
+            writer.IngestManagedSamplesAsync(id, [], CancellationToken.None));
+        await Assert.ThrowsAsync<CollectionDataRejectedException>(() =>
+            writer.IngestManagedSamplesAsync(id, samples, CancellationToken.None));
         Assert.False(await db.CollectionDataRecords.AnyAsync());
     }
 
@@ -225,10 +305,11 @@ public sealed class HistorianCollectionTests
         TimeProvider? clock = null)
     {
         using DataAcquisitionPlatformDbContext db = database.CreateContext();
-        ManagedDataExecutionService service = new(new PostgreSqlManagedDataDefinitionRepository(db), historian,
-            CreateWriter(db), new AcquisitionServerConnectionResolver(db,
-                new PlatformSecretProtector(new EphemeralDataProtectionProvider())),
-            NullLogger<ManagedDataExecutionService>.Instance, db, clock);
+        HistorianAcquisitionExecutor executor = new(historian, CreateWriter(db),
+            new AcquisitionServerConnectionResolver(db, new PlatformSecretProtector(new EphemeralDataProtectionProvider())),
+            NullLogger<HistorianAcquisitionExecutor>.Instance, db, clock);
+        ManagedDataExecutionService service = new(new PostgreSqlManagedDataDefinitionRepository(db), [executor],
+            NullLogger<ManagedDataExecutionService>.Instance);
 
         return debugOnly ? await service.DebugReadAsync(id) : await service.CollectAsync(id);
     }

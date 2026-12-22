@@ -87,6 +87,32 @@ public sealed class AcquisitionServerCatalogTests
         Assert.Empty(errors);
     }
 
+    [Theory]
+    [InlineData("factory/+", "0")]
+    [InlineData("factory/#", "1")]
+    [InlineData("factory/value", "3")]
+    public void ValidateNode_RejectsUnsupportedMqttSettings(string topic, string qos)
+    {
+        Assert.NotEmpty(AcquisitionServerCatalog.ValidateNode(AcquisitionServerCatalog.Mqtt, topic,
+            new Dictionary<string, string> { ["qos"] = qos }));
+    }
+
+    [Fact]
+    public void ValidateNode_RejectsModbusHoldingAddressWithInputFunction()
+    {
+        Assert.Contains(AcquisitionServerCatalog.ValidateNode(AcquisitionServerCatalog.Modbus, "40001",
+            new Dictionary<string, string> { ["functionCode"] = "4" }),
+            error => error.Contains("保持寄存器"));
+    }
+
+    [Fact]
+    public void ValidateServer_RejectsMqttCredentialsInAddress()
+    {
+        Assert.Contains(AcquisitionServerCatalog.ValidateServer(AcquisitionServerCatalog.Mqtt,
+            "mqtt://user:password@broker.local:1883", new Dictionary<string, string>()),
+            error => error.Contains("凭据"));
+    }
+
     [Fact]
     public void ValidateServer_PassesWithoutCredentialFields()
     {

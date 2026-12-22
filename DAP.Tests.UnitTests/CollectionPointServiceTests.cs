@@ -53,16 +53,32 @@ public class CollectionPointServiceTests
         };
         CollectionPointDto saved = await service.UpsertCollectionPointAsync(point);
         ManagedDataDefinitionDto node = await service.UpsertManagedDataDefinitionAsync(NewNode(saved.Code));
+        Assert.Equal(saved.Id, node.CollectionPointId);
         await Assert.ThrowsAsync<CollectionPointConflictException>(() =>
             service.UpsertCollectionPointAsync(point with { Id = saved.Id, Code = "OTHER" }));
-        await service.UpsertManagedDataDefinitionAsync(NewNode("RENAMED") with { Id = node.Id });
+        await Assert.ThrowsAsync<CollectionPointConflictException>(() =>
+            service.UpsertCollectionPointAsync(point with { Id = saved.Id, Name = "不一致名称" }));
+        (await db.ServerConnections.SingleAsync()).Address = "http://newhost/historian-rest-api";
+        await db.SaveChangesAsync();
+        await service.UpsertManagedDataDefinitionAsync(NewNode("RENAMED") with
+        {
+            Id = node.Id, Name = "新节点名称", ConnectionAddress = "http://newhost/historian-rest-api",
+            IsEnabled = false
+        });
 
         CollectionPoint stored = await db.CollectionPoints.Include(item => item.DomainShares).SingleAsync();
         Assert.Equal(saved.Id, stored.Id);
         Assert.Equal("RENAMED", stored.Code);
         Assert.False(stored.IsEnabled);
-        Assert.Equal(saved.Name, stored.Name);
+        Assert.Equal("新节点名称", stored.Name);
+        Assert.Equal("http://newhost/historian-rest-api", stored.Endpoint);
         Assert.Equal(domain.Id, Assert.Single(stored.DomainShares).DomainId);
+
+        await service.UpsertCollectionPointAsync(new CollectionPointUpsertRequest(
+            stored.Id, stored.Code, stored.Name, stored.Protocol, stored.Endpoint, true, stored.Source,
+            stored.OwnerDomainId, [domain.Id]));
+        Assert.True(stored.IsEnabled);
+        Assert.False((await db.ManagedDataDefinitions.SingleAsync()).IsEnabled);
     }
 
     private static CollectionPointUpsertRequest NewPoint(string code)

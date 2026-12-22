@@ -24,4 +24,7 @@ public sealed class PlatformAlertOptions
 
     /// <summary>同一点位重复通知的冷却分钟数：持续离线只提醒一次，冷却期满仍未恢复再提醒。</summary>
     public int CooldownMinutes { get; set; } = 30;
+
+    /// <summary>Raw 窗口积压超过该时长时通知；不改变数据陈旧的周期口径。</summary>
+    public int RawBacklogMinutes { get; set; } = 30;
 }

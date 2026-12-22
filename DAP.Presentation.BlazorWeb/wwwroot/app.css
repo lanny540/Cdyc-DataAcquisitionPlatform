@@ -226,8 +226,16 @@ textarea:focus-visible, [role="button"]:focus-visible,
 }
 
 .platform-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     flex: 0 1 auto;
     min-width: 0;
+    text-decoration: none;
+}
+
+.platform-brand:focus-visible {
+    outline-color: var(--md-primary-on);
 }
 
 .platform-brand > .mud-stack {
@@ -1642,10 +1650,9 @@ textarea:focus-visible, [role="button"]:focus-visible,
         gap: 4px;
     }
 
-    /* 窄屏优先保证三个顶级菜单可点：品牌区与版本号让位，避免第三个模块被挤出视口。
-       品牌区带 MudBlazor 的 d-flex 工具类（display: flex !important），必须用 !important 覆盖。 */
+    /* 窄屏优先保证三个顶级菜单可点：品牌区与版本号让位，避免第三个模块被挤出视口。 */
     .platform-brand {
-        display: none !important;
+        display: none;
     }
 
     .platform-version-chip {

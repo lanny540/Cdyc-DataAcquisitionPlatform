@@ -6,6 +6,9 @@ using System.Text;
 using System.Text.Json;
 using DAP.Core.Shared.Catalog;
 using DAP.Core.Shared.Contracts;
+using MQTTnet;
+using MQTTnet.Client;
+using MQTTnet.Protocol;
 
 namespace DAP.Presentation.BlazorWeb.Services;
 
@@ -79,6 +82,18 @@ public sealed class AcquisitionServerProbeService(
             return await ProbeHistorianAsync(normalizedAddress, configuration, identifier, cancellationToken);
         }
 
+        if (descriptor.ServerType == AcquisitionServerCatalog.Modbus && !string.IsNullOrWhiteSpace(identifier))
+        {
+            return await ProbeModbusAsync(normalizedAddress, configuration, identifier,
+                nodeConfiguration ?? new Dictionary<string, string>(), cancellationToken);
+        }
+
+        if (descriptor.ServerType == AcquisitionServerCatalog.Mqtt)
+        {
+            return await ProbeMqttAsync(normalizedAddress, configuration, identifier,
+                nodeConfiguration ?? new Dictionary<string, string>(), cancellationToken);
+        }
+
         if (descriptor.SupportsApiProbe && ShouldReadApiValue(identifier, requestPath))
         {
             return await ProbeHttpAsync(
@@ -87,6 +102,107 @@ public sealed class AcquisitionServerProbeService(
         }
 
         return await ProbeNetworkAsync(descriptor, normalizedAddress, cancellationToken);
+    }
+
+    private async Task<AcquisitionServerProbeResultDto> ProbeModbusAsync(string address,
+        IReadOnlyDictionary<string, string> configuration, string identifier,
+        IReadOnlyDictionary<string, string> node, CancellationToken token)
+    {
+        if (configuration.TryGetValue("protocolVariant", out string? variant) &&
+            !string.IsNullOrWhiteSpace(variant) && !variant.Equals("TCP", StringComparison.OrdinalIgnoreCase))
+        {
+            return CreateFailure("寄存器读取", address, 0, "当前仅支持 Modbus TCP。");
+        }
+
+        if (!ModbusTcpReader.TryCreateRequest(address, configuration, node, identifier,
+                out ModbusReadRequest? request, out string error))
+        {
+            return CreateFailure("寄存器读取", address, 0, error);
+        }
+
+        Stopwatch timer = Stopwatch.StartNew();
+        try
+        {
+            decimal value = await ModbusTcpReader.ReadAsync(request!, token);
+            return new AcquisitionServerProbeResultDto(true, "寄存器读取", address, 0,
+                "Modbus 寄存器读取成功，采样时间为平台读取时间。", "{}",
+                value.ToString(CultureInfo.InvariantCulture), timer.ElapsedMilliseconds, DateTimeOffset.UtcNow);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogInformation(ex, "Modbus 寄存器探测失败。");
+            return CreateFailure("寄存器读取", address, 0, "Modbus 寄存器读取失败，请检查设备与配置。");
+        }
+    }
+
+    private async Task<AcquisitionServerProbeResultDto> ProbeMqttAsync(string address,
+        IReadOnlyDictionary<string, string> configuration, string? topic,
+        IReadOnlyDictionary<string, string> node, CancellationToken token)
+    {
+        if (!Uri.TryCreate(address, UriKind.Absolute, out Uri? uri) ||
+            uri.Scheme is not ("mqtt" or "mqtts") || uri.UserInfo.Length > 0 || uri.AbsolutePath != "/")
+        {
+            return CreateFailure("MQTT 握手", address, 0, "MQTT 地址必须使用 mqtt:// 或 mqtts://。");
+        }
+
+        if (!string.IsNullOrWhiteSpace(topic) && !MqttCollectionService.IsExactTopic(topic))
+        {
+            return CreateFailure("MQTT 握手", address, 0, "MQTT 节点主题不能包含通配符。");
+        }
+
+        Stopwatch timer = Stopwatch.StartNew();
+        using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        try
+        {
+            MqttFactory factory = new();
+            using IMqttClient client = factory.CreateMqttClient();
+            MqttClientOptionsBuilder builder = new MqttClientOptionsBuilder()
+                .WithTcpServer(uri.Host, uri.Port > 0 ? uri.Port : uri.Scheme == "mqtts" ? 8883 : 1883)
+                .WithClientId($"dapprobe{Guid.NewGuid():N}"[..20]).WithCleanSession()
+                .WithTimeout(TimeSpan.FromSeconds(10));
+            if (uri.Scheme == "mqtts")
+            {
+                builder.WithTlsOptions(tls => tls.UseTls());
+            }
+
+            string username = GetValue(configuration, "username", string.Empty);
+            if (username.Length > 0)
+            {
+                builder.WithCredentials(username, GetValue(configuration, "password", string.Empty));
+            }
+
+            await client.ConnectAsync(builder.Build(), deadline.Token);
+            if (!string.IsNullOrWhiteSpace(topic))
+            {
+                int qos = int.TryParse(GetValue(node, "qos", "0"), out int parsedQos) &&
+                          parsedQos is >= 0 and <= 2 ? parsedQos : 0;
+                MqttClientSubscribeResult result = await client.SubscribeAsync(
+                    factory.CreateSubscribeOptionsBuilder().WithTopicFilter(filter => filter.WithTopic(topic)
+                        .WithQualityOfServiceLevel((MqttQualityOfServiceLevel)qos)).Build(), deadline.Token);
+                if (result.Items.Any(item => (int)item.ResultCode >= 128))
+                {
+                    return CreateFailure("MQTT 订阅", address, 0, "MQTT Broker 拒绝订阅该主题。");
+                }
+            }
+
+            return new AcquisitionServerProbeResultDto(true, "MQTT 握手", address, 0,
+                string.IsNullOrWhiteSpace(topic) ? "MQTT 连接和认证成功。" : "MQTT 连接、认证和主题订阅成功，尚未验证消息内容。",
+                "{}", null, timer.ElapsedMilliseconds, DateTimeOffset.UtcNow);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogInformation(ex, "MQTT 探测失败。");
+            return CreateFailure("MQTT 握手", address, 0, "MQTT 连接、认证或订阅失败，请检查服务器配置。");
+        }
     }
 
     private async Task<AcquisitionServerProbeResultDto> ProbeHistorianAsync(

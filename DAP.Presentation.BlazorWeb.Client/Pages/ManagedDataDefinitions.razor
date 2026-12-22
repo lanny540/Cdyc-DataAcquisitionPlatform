@@ -218,10 +218,10 @@
                     <MudTd DataLabel="采集频次">
                         <MudStack Spacing="0">
                             <MudText Typo="Typo.body2" Class="platform-table-primary">
-                                @($"{context.CollectionIntervalSeconds} 秒")
+                                @(context.AcquisitionType == AcquisitionServerCatalog.Mqtt ? "消息驱动" : $"{context.CollectionIntervalSeconds} 秒")
                             </MudText>
                             <MudText Typo="Typo.caption" Class="platform-table-secondary">
-                                @GetIntervalDisplayText(context.CollectionIntervalSeconds)
+                                @(context.AcquisitionType == AcquisitionServerCatalog.Mqtt ? "消息到达时入库" : GetIntervalDisplayText(context.CollectionIntervalSeconds))
                             </MudText>
                         </MudStack>
                     </MudTd>
@@ -246,6 +246,8 @@
                                        OnClick="@(() => OpenDetails(context))">
                                 详情
                             </MudButton>
+                            @if (context.AcquisitionType != AcquisitionServerCatalog.Mqtt)
+                            {
                             <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Info"
                                        Class="table-action-button"
                                        FullWidth="true"
@@ -262,6 +264,7 @@
                                        OnClick="@(() => CollectAsync(context))">
                                 @(IsExecutingDefinition(context.Id, true) ? "采集中" : "入库")
                             </MudButton>
+                            }
                             <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
                                        Class="table-action-button"
                                        FullWidth="true"

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using DAP.Core.Domain.Entities;
+using DAP.Core.Shared.Catalog;
 using DAP.Infrastructure.DataAccess.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -19,8 +20,8 @@ public interface IAlertNotifier
     /// <param name="text">正文（多行纯文本）。</param>
     /// <param name="isRecovery">是否为恢复通知。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>表示异步操作的任务。</returns>
-    Task SendAsync(string title, string text, bool isRecovery, CancellationToken cancellationToken = default);
+    /// <returns>通知是否成功发送。</returns>
+    Task<bool> SendAsync(string title, string text, bool isRecovery, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -40,15 +41,15 @@ public sealed class WebhookAlertNotifier(
     /// <summary>通知用 HTTP 客户端名（注册见 DI 服务集合扩展，短超时：旁路管道不值得长等待）。</summary>
     public const string HttpClientName = "AlertWebhook";
 
-    public async Task SendAsync(string title, string text, bool isRecovery,
+    public async Task<bool> SendAsync(string title, string text, bool isRecovery,
         CancellationToken cancellationToken = default)
     {
         string webhookUrl = options.Value.WebhookUrl;
 
         if (string.IsNullOrWhiteSpace(webhookUrl))
         {
-            logger.LogWarning("告警通知已评估但未配置 WebhookUrl，本次通知丢弃：{Title}", title);
-            return;
+            logger.LogWarning("告警通知已评估但未配置 WebhookUrl，稍后将重试：{Title}", title);
+            return false;
         }
 
         try
@@ -70,10 +71,13 @@ public sealed class WebhookAlertNotifier(
                 logger.LogWarning("告警通知 webhook 返回 {StatusCode}，通知可能未送达：{Title}",
                     (int)response.StatusCode, title);
             }
+
+            return response.IsSuccessStatusCode;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning(ex, "告警通知发送失败（接收端不可达），不影响平台运行：{Title}", title);
+            return false;
         }
     }
 }
@@ -88,11 +92,10 @@ public sealed class AcquisitionAlertEvaluator(
     IServiceScopeFactory serviceScopeFactory,
     IOptions<PlatformAlertOptions> options,
     IAlertNotifier notifier,
-    ILogger<AcquisitionAlertEvaluator> logger) : BackgroundService
+    ILogger<AcquisitionAlertEvaluator> logger,
+    PlatformAdvisoryLock? advisoryLock = null) : BackgroundService
 {
     private readonly PlatformAlertOptions _options = options.Value;
-    private readonly AlertCooldownTracker _cooldown = new();
-    private readonly HashSet<Guid> _knownOffline = [];
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -128,64 +131,38 @@ public sealed class AcquisitionAlertEvaluator(
         }
     }
 
-    private async Task EvaluateOnceAsync(CancellationToken cancellationToken)
+    internal async Task EvaluateOnceAsync(CancellationToken cancellationToken)
     {
+        await using IAsyncDisposable? lockHandle = advisoryLock is null
+            ? null : await advisoryLock.TryAcquireAsync("collection-alert-evaluation", cancellationToken);
+        if (advisoryLock is not null && lockHandle is null)
+        {
+            return;
+        }
+
         List<CollectionPointSnapshot> points = await LoadPointSnapshotsAsync(cancellationToken);
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        int offlineMinutes = _options.OfflineMinutes;
-
-        HashSet<Guid> offlineNow = points
-            .Where(point =>
-                OfflinePointAlertRule.IsOffline(point.IsEnabled, point.LastSuccessfulCommunicationAt, now,
-                    offlineMinutes))
-            .Select(point => point.Id)
-            .ToHashSet();
-
-        await NotifyNewOfflineAsync(points, offlineNow, now, cancellationToken);
-        await NotifyRecoveredAsync(points, offlineNow, now, cancellationToken);
-
-        _knownOffline.Clear();
-        _knownOffline.UnionWith(offlineNow);
-    }
-
-    private async Task NotifyNewOfflineAsync(
-        List<CollectionPointSnapshot> points,
-        HashSet<Guid> offlineNow,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        foreach (CollectionPointSnapshot point in points.Where(point => offlineNow.Contains(point.Id)))
+        List<CollectionAlertSignal> signals = points.Where(point => point.IsEnabled)
+            .Select(point => new CollectionAlertSignal(point.Id, "offline", point.Code, "采集点离线",
+                OfflinePointAlertRule.IsOffline(true, point.LastSuccessfulCommunicationAt, now, _options.OfflineMinutes)))
+            .ToList();
+        List<CollectionHealthSnapshot> nodes = await LoadCollectionHealthAsync(cancellationToken);
+        foreach (CollectionHealthSnapshot node in nodes)
         {
-            if (!_knownOffline.Contains(point.Id) &&
-                _cooldown.ShouldNotify(point.Id, now, _options.CooldownMinutes))
-            {
-                await notifier.SendAsync(
-                    "采集点离线告警",
-                    $"点位 {point.Code}（{point.Name}）已超过 {_options.OfflineMinutes} 分钟无成功通信，最后成功于 {point.LastSuccessfulCommunicationAt:yyyy-MM-dd HH:mm:ss}。"
-                    + (string.IsNullOrWhiteSpace(point.LastError) ? string.Empty : $"最近错误：{point.LastError}"),
-                    false,
-                    cancellationToken);
-            }
+            signals.Add(new(node.Id, "never", node.Code, "采集节点尚未成功通信",
+                CollectionHealthAlertRule.IsNeverCommunicated(node.LastCommunication, node.ConfiguredAt, now,
+                    node.IntervalSeconds)));
+            signals.Add(new(node.Id, "stale", node.Code, "采集数据陈旧",
+                CollectionHealthAlertRule.IsStale(node.LatestSourceTime, node.ConfiguredAt, now, node.IntervalSeconds)));
+            signals.Add(new(node.Id, "backlog", node.Code, "Historian 原始窗口积压",
+                CollectionHealthAlertRule.HasRawBacklog(node.ReadThrough, now, _options.RawBacklogMinutes)));
         }
-    }
 
-    private async Task NotifyRecoveredAsync(
-        List<CollectionPointSnapshot> points,
-        HashSet<Guid> offlineNow,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        foreach (CollectionPointSnapshot point in points.Where(point =>
-                     _knownOffline.Contains(point.Id) && !offlineNow.Contains(point.Id)))
-        {
-            _cooldown.Clear(point.Id);
-
-            await notifier.SendAsync(
-                "采集点恢复通知",
-                $"点位 {point.Code}（{point.Name}）通信已恢复，最近成功通信于 {point.LastSuccessfulCommunicationAt:yyyy-MM-dd HH:mm:ss}。",
-                true,
-                cancellationToken);
-        }
+        await using AsyncServiceScope scope = serviceScopeFactory.CreateAsyncScope();
+        DataAcquisitionPlatformDbContext db =
+            scope.ServiceProvider.GetRequiredService<DataAcquisitionPlatformDbContext>();
+        await new CollectionAlertLedger(db, notifier).EvaluateAsync(signals, now, _options.CooldownMinutes,
+            cancellationToken);
     }
 
     private async Task<List<CollectionPointSnapshot>> LoadPointSnapshotsAsync(CancellationToken cancellationToken)
@@ -206,6 +183,30 @@ public sealed class AcquisitionAlertEvaluator(
                 point.LastError))
             .ToListAsync(cancellationToken);
     }
+
+    private async Task<List<CollectionHealthSnapshot>> LoadCollectionHealthAsync(CancellationToken cancellationToken)
+    {
+        await using AsyncServiceScope scope = serviceScopeFactory.CreateAsyncScope();
+        DataAcquisitionPlatformDbContext db =
+            scope.ServiceProvider.GetRequiredService<DataAcquisitionPlatformDbContext>();
+        return await db.ManagedDataDefinitions.AsNoTracking()
+            .Where(node => node.IsEnabled &&
+                           (node.AcquisitionType == AcquisitionServerCatalog.Historian ||
+                            node.AcquisitionType == AcquisitionServerCatalog.HttpApi) &&
+                           node.CollectionPointId != null && node.CollectionPoint!.IsEnabled &&
+                           node.ServerConnectionId != null && node.ServerConnection!.IsEnabled)
+            .Select(node => new CollectionHealthSnapshot(
+                node.Id, node.Code, node.UpdatedAt, node.CollectionIntervalSeconds,
+                node.CollectionPoint!.LastSuccessfulCommunicationAt, node.HistorianReadThrough,
+                db.CollectionDataRecords.Where(record => record.CollectionPointId == node.CollectionPointId &&
+                                                         record.MetricName == node.Name)
+                    .Max(record => (DateTimeOffset?)record.CollectedAt)))
+            .ToListAsync(cancellationToken);
+    }
+
+    private sealed record CollectionHealthSnapshot(Guid Id, string Code, DateTimeOffset ConfiguredAt,
+        int IntervalSeconds, DateTimeOffset? LastCommunication, DateTimeOffset? ReadThrough,
+        DateTimeOffset? LatestSourceTime);
 
     /// <summary>
     /// 点位告警快照：只取评估所需列，避免跟踪整实体。

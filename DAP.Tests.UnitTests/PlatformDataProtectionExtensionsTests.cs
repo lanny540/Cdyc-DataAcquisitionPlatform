@@ -117,6 +117,37 @@ public class PlatformDataProtectionExtensionsTests
         Assert.Equal("ClientSecret-42", protectorTwo.Unprotect(cipher));
     }
 
+    [Fact]
+    public void 备份密钥环恢复到新目录后可解密原凭据()
+    {
+        using TempDirectory original = new();
+        using TempDirectory restored = new();
+        IConfiguration configuration = HostingFakes.CreateConfiguration();
+        ServiceCollection firstServices = new();
+        firstServices.AddPlatformDataProtection(configuration, new TestWebHostEnvironment
+        {
+            ContentRootPath = original.Path
+        });
+        using ServiceProvider first = firstServices.BuildServiceProvider();
+        string cipher = first.GetRequiredService<PlatformSecretProtector>().Protect("ClientSecret-42");
+
+        string originalKeys = Path.Combine(original.Path, "data-protection-keys");
+        string restoredKeys = Path.Combine(restored.Path, "data-protection-keys");
+        Directory.CreateDirectory(restoredKeys);
+        foreach (string file in Directory.GetFiles(originalKeys))
+        {
+            File.Copy(file, Path.Combine(restoredKeys, Path.GetFileName(file)));
+        }
+
+        ServiceCollection secondServices = new();
+        secondServices.AddPlatformDataProtection(configuration, new TestWebHostEnvironment
+        {
+            ContentRootPath = restored.Path
+        });
+        using ServiceProvider second = secondServices.BuildServiceProvider();
+        Assert.Equal("ClientSecret-42", second.GetRequiredService<PlatformSecretProtector>().Unprotect(cipher));
+    }
+
     /// <summary>测试内临时目录，用完即删。</summary>
     private sealed class TempDirectory : IDisposable
     {

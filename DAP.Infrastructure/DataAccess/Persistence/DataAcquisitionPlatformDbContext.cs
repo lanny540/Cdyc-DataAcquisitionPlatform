@@ -27,6 +27,9 @@ public sealed class DataAcquisitionPlatformDbContext : DbContext
     /// </summary>
     public DbSet<CollectionDataRecord> CollectionDataRecords => Set<CollectionDataRecord>();
 
+    /// <summary>采集告警事件及持久通知状态。</summary>
+    public DbSet<CollectionAlertEvent> CollectionAlertEvents => Set<CollectionAlertEvent>();
+
     /// <summary>
     /// 获取后台数据定义集合。
     /// </summary>

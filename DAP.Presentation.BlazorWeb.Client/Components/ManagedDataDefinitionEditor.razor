@@ -34,16 +34,17 @@
             <MudGrid Spacing="2">
                 <MudItem xs="12" md="6">
                     <MudTextField Margin="Margin.Dense" Label="数据编码" Variant="Variant.Outlined"
-                                  Immediate="true"
+                                  Immediate="true" Required="true"
                                   Placeholder="例如 MD-MB-POWER-001" @bind-Value="_code"/>
                 </MudItem>
                 <MudItem xs="12" md="6">
                     <MudTextField Margin="Margin.Dense" Label="数据名称" Variant="Variant.Outlined"
-                                  Immediate="true"
+                                  Immediate="true" Required="true"
                                   Placeholder="例如 锅炉房主进线有功功率" @bind-Value="_name"/>
                 </MudItem>
                 <MudItem xs="12" md="6">
                     <MudSelect T="Guid?" Margin="Margin.Dense" Label="采集服务器" Variant="Variant.Outlined"
+                               Required="true"
                                HelperText="选择该节点所属的采集服务器，采集方式与连接地址由服务器决定。"
                                @bind-Value="_selectedServerId"
                                @bind-Value:after="() => OnServerChanged(_selectedServerId)">
@@ -58,29 +59,30 @@
                 </MudItem>
                 <MudItem xs="12" md="6">
                     <MudTextField Margin="Margin.Dense" Label="计量单位" Variant="Variant.Outlined"
-                                  Immediate="true"
+                                  Immediate="true" Required="true"
                                   Placeholder="例如 kW、t/h、Nm3/h" @bind-Value="_unit"/>
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudNumericField T="int" Margin="Margin.Dense" Label="采集频次（秒）"
+                    <MudNumericField T="int" Margin="Margin.Dense"
+                                     Label="@(SelectedServer?.ServerType == AcquisitionServerCatalog.Mqtt ? "页面刷新频次（秒）" : "采集频次（秒）")"
                                      Variant="Variant.Outlined"
                                      Min="1" Immediate="true" HideSpinButtons="false"
-                                     HelperText="用于定义该节点计划采集间隔，例如 30 秒、60 秒、300 秒。"
+                                     HelperText="@(SelectedServer?.ServerType == AcquisitionServerCatalog.Mqtt ? "MQTT 按消息到达采集，不受此频次限制。" : "用于定义该节点计划采集间隔。")"
                                      @bind-Value="_collectionIntervalSeconds"/>
                 </MudItem>
                 <MudItem xs="12" md="6">
                     <MudTextField Margin="Margin.Dense" Label="归属部门" Variant="Variant.Outlined"
-                                  Immediate="true"
+                                  Immediate="true" Required="true"
                                   Placeholder="例如 AAA 部门" @bind-Value="_department"/>
                 </MudItem>
                 <MudItem xs="12" md="6">
                     <MudTextField Margin="Margin.Dense" Label="工序编码" Variant="Variant.Outlined"
-                                  Immediate="true"
+                                  Immediate="true" Required="true"
                                   Placeholder="例如 AAA123" @bind-Value="_processCode"/>
                 </MudItem>
                 <MudItem xs="12" md="6">
                     <MudTextField Margin="Margin.Dense" Label="数据类别" Variant="Variant.Outlined"
-                                  Immediate="true"
+                                  Immediate="true" Required="true"
                                   Placeholder="例如 电力数据、蒸汽数据" @bind-Value="_dataCategory"/>
                 </MudItem>
                 <MudItem xs="12">
@@ -142,22 +144,42 @@
                         @foreach (AcquisitionServerFieldDescriptor field in CurrentNodeFields)
                         {
                             <MudItem xs="12" md="6">
-                                <MudTextField Margin="Margin.Dense"
-                                              Label="@field.Label"
-                                              Variant="Variant.Outlined"
-                                              Immediate="true"
-                                              Required="@field.IsRequired"
-                                              Placeholder="@field.Placeholder"
-                                              HelperText="@field.HelperText"
-                                              Value="@GetNodeConfigValue(field.Key)"
-                                              ValueChanged="@((string value) => SetNodeConfigValue(field.Key, value ?? string.Empty))"/>
+                                @if (field.FieldType == AcquisitionServerFieldTypes.Select)
+                                {
+                                    <MudSelect T="string" Margin="Margin.Dense" Label="@field.Label"
+                                               Variant="Variant.Outlined" HelperText="@field.HelperText"
+                                               Value="@GetNodeConfigValue(field.Key)"
+                                               ValueChanged="@((string value) => SetNodeConfigValue(field.Key, value ?? string.Empty))">
+                                        @foreach (string option in field.Options ?? [])
+                                        {
+                                            <MudSelectItem T="string" Value="@option">@option</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                }
+                                else if (field.FieldType == AcquisitionServerFieldTypes.Boolean)
+                                {
+                                    <MudSwitch T="bool" Color="Color.Primary"
+                                               Value="@(string.Equals(GetNodeConfigValue(field.Key), "true", StringComparison.OrdinalIgnoreCase))"
+                                               ValueChanged="@((bool value) => SetNodeConfigValue(field.Key, value ? "true" : "false"))">
+                                        @field.Label
+                                    </MudSwitch>
+                                    <MudText Typo="Typo.caption">@field.HelperText</MudText>
+                                }
+                                else
+                                {
+                                    <MudTextField Margin="Margin.Dense" Label="@field.Label"
+                                                  Variant="Variant.Outlined" Immediate="true"
+                                                  Required="@field.IsRequired" Placeholder="@field.Placeholder"
+                                                  HelperText="@field.HelperText" Value="@GetNodeConfigValue(field.Key)"
+                                                  ValueChanged="@((string value) => SetNodeConfigValue(field.Key, value ?? string.Empty))"/>
+                                }
                             </MudItem>
                         }
                     </MudGrid>
                 }
 
-                <MudDivider/>
-
+                <details>
+                <summary>扩展协议字段（选填）</summary>
                 <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
                     <MudText Typo="Typo.body1">扩展协议字段</MudText>
                     <MudButton Variant="Variant.Text" Color="Color.Primary"
@@ -196,10 +218,13 @@
                         </MudGrid>
                     }
                 }
+                </details>
             }
         </MudStack>
     </MudPaper>
 
+    <details>
+    <summary>业务标识与配置预览（选填）</summary>
     <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-warning pa-4" Elevation="0">
         <MudStack Spacing="2">
             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
@@ -256,12 +281,13 @@
             </MudPaper>
         </MudItem>
     </MudGrid>
+    </details>
 
     <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-secondary pa-4" Elevation="0">
         <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
                   Wrap="Wrap.Wrap" Spacing="2">
             <MudText Typo="Typo.body2" Color="Color.Secondary">
-                保存后节点会按采集频次自动执行；测试连接可先用当前表单内容验证采集服务器连通性。
+                Modbus 按采集频次读取；MQTT 按消息到达采集，断线期间可能丢失消息。
             </MudText>
             <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Justify="Justify.FlexEnd">
                 <MudButton Variant="Variant.Text" Color="Color.Secondary" OnClick="Cancel" Disabled="IsBusy">

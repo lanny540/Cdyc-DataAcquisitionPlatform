@@ -46,6 +46,31 @@ public static class CollectionDataEndpoints
             return Results.Ok(await dataAccess.ReadHistoryAsync(query, cancellationToken));
         }).WithName("GetCollectionHistory");
 
+        dataGroup.MapGet("/reconciliation", async (Guid definitionId, DateTimeOffset from, DateTimeOffset to,
+                string? domain, HistorianReconciliationService reconciliation, CancellationToken cancellationToken) =>
+            {
+                try
+                {
+                    return Results.Ok(await reconciliation.CompareAsync(
+                        new CollectionReconciliationQuery(definitionId, from, to, domain), cancellationToken));
+                }
+                catch (CollectionDataRejectedException ex)
+                {
+                    return Results.ValidationProblem(new Dictionary<string, string[]>
+                    {
+                        ["Reconciliation"] = [ex.UserMessage]
+                    });
+                }
+            })
+            .RequirePermission(AuthorizationCatalog.SystemManagePermission)
+            .WithName("CompareHistorianCollectionData");
+
+        dataGroup.MapGet("/storage-capacity",
+                async (CollectionStorageCapacityService capacity, CancellationToken cancellationToken) =>
+                    Results.Ok(await capacity.ReadAsync(cancellationToken)))
+            .RequirePermission(AuthorizationCatalog.SystemManagePermission)
+            .WithName("GetCollectionStorageCapacity");
+
         // 数据出口：按历史查询口径导出 CSV（UTF-8 带 BOM，Excel 直接打开中文不乱码）。
         // 权限与数据范围和历史查询同一入口，见 ExportHistoryCsvAsync。
         dataGroup.MapGet("/export", async (Guid pointId, DateTimeOffset from, DateTimeOffset to,

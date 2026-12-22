@@ -7,6 +7,7 @@ using DAP.Infrastructure.DataAccess.Persistence;
 using DAP.Infrastructure.DataAccess.Persistence.Configurations;
 using DAP.Infrastructure.DataAccess.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace DAP.Infrastructure.DataAccess.Services;
@@ -70,10 +71,12 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
             : null;
 
         existingPoint ??= await _collectionPointRepository.GetByCodeAsync(normalizedCode, cancellationToken);
-        if (existingPoint is not null && existingPoint.Code != normalizedCode &&
+        if (existingPoint is not null &&
+            (existingPoint.Code != normalizedCode || existingPoint.Name != request.Name.Trim() ||
+             existingPoint.Protocol != request.Protocol.Trim() || existingPoint.Endpoint != request.Endpoint.Trim()) &&
             await HasActiveDefinitionAsync(existingPoint.Id, cancellationToken))
         {
-            throw new CollectionPointConflictException("该点位已有采集节点，请在节点配置中修改编码。");
+            throw new CollectionPointConflictException("该点位已有采集节点，请在采集配置中修改编码、名称、协议或地址。");
         }
 
         BusinessDomain? owner = await ResolvePointOwnerAsync(
@@ -455,6 +458,11 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
     public async Task<(CollectionDataRecordDto Latest, int Inserted)> IngestManagedSamplesAsync(
         Guid definitionId, IReadOnlyList<IngestCollectionDataRequest> samples, CancellationToken cancellationToken)
     {
+        if (samples.Count == 0)
+        {
+            throw new CollectionDataRejectedException("采集样本不能为空。");
+        }
+
         CollectionPoint? point = await _dbContext.ManagedDataDefinitions
             .Where(node => node.Id == definitionId && node.IsEnabled)
             .Select(node => node.CollectionPoint).SingleOrDefaultAsync(cancellationToken);
@@ -464,11 +472,13 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
         }
 
         IngestCollectionDataRequest first = samples[0];
-        string metric = first.MetricName.Trim();
+        string metric = first.MetricName?.Trim() ?? string.Empty;
         string unit = first.Unit?.Trim() ?? string.Empty;
-        if (metric.Length is 0 or > 100 || unit.Length > 50)
+        if (metric.Length is 0 or > 100 || unit.Length is 0 or > 50 ||
+            samples.Any(sample => sample.CollectedAt == default ||
+                sample.MetricName?.Trim() != metric || sample.Unit?.Trim() != unit))
         {
-            throw new CollectionDataRejectedException("指标名称不能为空且最多 100 字，单位最多 50 字。");
+            throw new CollectionDataRejectedException("样本指标和单位必须一致且非空，采集时间不能为空。");
         }
 
         DateTimeOffset receivedAt = DateTimeOffset.UtcNow;
@@ -479,6 +489,11 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
                     sample.Value);
             })
             .DistinctBy(sample => sample.At).OrderBy(sample => sample.At).ToArray();
+        if (_dbContext.Database.IsNpgsql())
+        {
+            return await IngestPostgresSamplesAsync(point, metric, unit, receivedAt, ordered, cancellationToken);
+        }
+
         DateTimeOffset[] times = ordered.Select(sample => sample.At).ToArray();
         Dictionary<DateTimeOffset, CollectionDataRecord> existing = await _dbContext.CollectionDataRecords
             .AsNoTracking()
@@ -511,6 +526,45 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
         CollectionDataRecord latest = existing.GetValueOrDefault(times[^1]) ?? pending[^1];
         return (new CollectionDataRecordDto(latest.Id, point.Id, point.Code, point.Name, latest.MetricName,
             latest.Value, latest.Unit, latest.CollectedAt, InsertedAt: latest.InsertedAt), pending.Length);
+    }
+
+    private async Task<(CollectionDataRecordDto Latest, int Inserted)> IngestPostgresSamplesAsync(
+        CollectionPoint point, string metric, string unit, DateTimeOffset receivedAt,
+        (DateTimeOffset At, decimal Value)[] samples, CancellationToken cancellationToken)
+    {
+        Guid[] ids = samples.Select(_ => Guid.NewGuid()).ToArray();
+        DateTimeOffset[] times = samples.Select(sample => sample.At).ToArray();
+        decimal[] values = samples.Select(sample => sample.Value).ToArray();
+        await using IDbContextTransaction? transaction = _dbContext.Database.CurrentTransaction is null
+            ? await _dbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
+        // 由数据库处理并发冲突：同键保留首写，样本和通信状态处于同一事务。
+        int inserted = await _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO collection_data_records
+                (id, collection_point_id, metric_name, value, unit, collected_at, inserted_at)
+            SELECT sample.id, {point.Id}, {metric}, sample.value, {unit}, sample.collected_at, {receivedAt}
+            FROM unnest(CAST({ids} AS uuid[]), CAST({times} AS timestamptz[]), CAST({values} AS numeric[]))
+                AS sample(id, collected_at, value)
+            ON CONFLICT (collection_point_id, metric_name, collected_at) DO NOTHING
+            """, cancellationToken);
+
+        point.CommunicationStatus = "在线";
+        point.LastError = null;
+        point.UpdatedAt = receivedAt;
+        point.LastSuccessfulCommunicationAt = receivedAt;
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        DateTimeOffset latestTime = times[^1];
+        CollectionDataRecord latest = await _dbContext.CollectionDataRecords.AsNoTracking()
+            .SingleAsync(record => record.CollectionPointId == point.Id && record.MetricName == metric &&
+                                   record.CollectedAt == latestTime, cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        return (new CollectionDataRecordDto(latest.Id, point.Id, point.Code, point.Name, latest.MetricName,
+            latest.Value, latest.Unit, latest.CollectedAt, InsertedAt: latest.InsertedAt), inserted);
     }
 
     private async Task<CollectionDataRecord> SaveSampleAsync(
@@ -706,6 +760,12 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
             errors.Add("数据类别不能为空。");
         }
 
+        if (acquisitionType is AcquisitionServerCatalog.Modbus or AcquisitionServerCatalog.Mqtt &&
+            string.IsNullOrWhiteSpace(request.Unit))
+        {
+            errors.Add("单位不能为空。");
+        }
+
         if (request.CollectionIntervalSeconds <= 0)
         {
             errors.Add("采集频次必须大于 0 秒。");
@@ -803,7 +863,8 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
             item.IsEnabled,
             item.UpdatedAt,
             item.ServerConnectionId,
-            serverName ?? item.ServerConnection?.DisplayName);
+            serverName ?? item.ServerConnection?.DisplayName,
+            item.CollectionPointId);
     }
 
     private async Task UpsertCollectionPointForManagedDefinitionAsync(
@@ -849,9 +910,14 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
 
         definition.CollectionPointId = collectionPoint.Id;
 
-        if (collectionPoint.Code != definition.Code)
+        if (collectionPoint.Code != definition.Code || collectionPoint.Name != definition.Name ||
+            collectionPoint.Protocol != definition.AcquisitionType ||
+            collectionPoint.Endpoint != definition.ConnectionAddress)
         {
             collectionPoint.Code = definition.Code;
+            collectionPoint.Name = definition.Name;
+            collectionPoint.Protocol = definition.AcquisitionType;
+            collectionPoint.Endpoint = definition.ConnectionAddress;
             collectionPoint.UpdatedAt = definition.UpdatedAt;
         }
     }

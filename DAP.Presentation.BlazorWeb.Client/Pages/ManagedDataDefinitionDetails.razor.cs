@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DAP.Core.Shared.Catalog;
 using DAP.Core.Shared.Contracts;
 using DAP.Presentation.BlazorWeb.Client.Services;
 using Microsoft.AspNetCore.Components;
@@ -28,6 +29,7 @@ public partial class ManagedDataDefinitionDetails : IAsyncDisposable
     [Inject] private ISnackbar Snackbar { get; set; } = null!;
 
     [Parameter] public Guid Id { get; set; }
+    [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
 
     private ManagedDataDefinitionDetailsDto? _details;
     private ManagedDataExecutionResultDto? _lastExecutionResult;
@@ -168,11 +170,15 @@ public partial class ManagedDataDefinitionDetails : IAsyncDisposable
         return $"{min:0.###} - {max:0.###} {unit}".Trim();
     }
 
+    private bool IsMqttNode => _details?.Definition.AcquisitionType == AcquisitionServerCatalog.Mqtt;
+
     private string AutoRefreshSummary =>
         _details is null
             ? "--"
             : _details.Definition.IsEnabled
-                ? $"当前节点已开启自动轮询，系统会每 {FormatInterval(_details.Definition.CollectionIntervalSeconds)} 执行一次实时读取。"
+                ? IsMqttNode
+                    ? "MQTT 消息到达时自动入库，页面定期刷新已入库数据。"
+                    : $"当前节点已开启自动轮询，系统会每 {FormatInterval(_details.Definition.CollectionIntervalSeconds)} 执行一次实时读取。"
                 : "当前节点已停用，自动刷新已暂停。";
 
     private string NextRefreshDisplay =>
@@ -291,7 +297,7 @@ public partial class ManagedDataDefinitionDetails : IAsyncDisposable
 
     private void GoBack()
     {
-        NavigationManager.NavigateTo("/managed-data-definitions");
+        NavigationManager.NavigateTo(From == "collection-points" ? "/collection-points" : "/managed-data-definitions");
     }
 
     private void OpenInfoDrawer()
@@ -359,6 +365,16 @@ public partial class ManagedDataDefinitionDetails : IAsyncDisposable
 
         try
         {
+            if (IsMqttNode)
+            {
+                _details = await PlatformApiClient.GetManagedDataDefinitionDetailsAsync(Id, _historyLimit,
+                    cancellationToken);
+                _liveCurrentSnapshot = null;
+                BuildDisplayCaches();
+                _autoRefreshError = null;
+                return;
+            }
+
             ManagedDataExecutionResultDto result =
                 await PlatformApiClient.DebugReadManagedDataDefinitionAsync(_details.Definition.Id, cancellationToken);
 
