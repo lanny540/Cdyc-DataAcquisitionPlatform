@@ -397,27 +397,32 @@ Web 和桌面端默认显示每个点位、每个指标的最新值，也可切�
   JSON 路径（数组下标用数字），源时间须为包含时区的字符串。调试可不配置时间，但入库必须配置；
   GET/POST、Bearer 和 `X-Api-Key` 沿用服务器配置，响应上限 1 MiB，不跟随重定向。
   HTTP 快照不提供历史分页和断线补采，接口格式与真实设备仍须现场验证。
-- `20260917080800_AddServerConnections` 迁移会将已有后台数据定义中的服务器地址去重回填到 `server_connections`
-  ；后续关联迁移会回填节点的服务器外键。
-- 升级 `MakeCollectionSamplesIdempotent` 前，建议备份数据库并在维护窗口检查下面的查询是否返回重复键。
-  若有结果，请先按业务规则确认保留哪条，再执行迁移；迁移创建唯一索引，不会自动删除历史记录。
-  ```sql
-  SELECT collection_point_id, metric_name, collected_at, COUNT(*)
-  FROM collection_data_records
-  GROUP BY collection_point_id, metric_name, collected_at
-  HAVING COUNT(*) > 1;
-  ```
-- 排班快照保存在 PostgreSQL 的 `shift_schedule_snapshot`，多实例共享。升级后必须先执行数据库迁移；旧版排班仅在进程内存中，无法自动迁移，请重新导入
-  Excel。
-- 更新数据库结构时执行：
+- 数据库迁移已于 2026-12-22 压缩为单一初始迁移 `20261222064510_InitialCreate`（基于当前实体模型，
+  含 `collection_alert_events` 等全部 25 张表；历史回填类迁移随压缩移除）。全新部署可直接执行：
   ```bash
   dotnet ef database update \
     --project DAP.Infrastructure/DAP.Infrastructure.csproj \
     --startup-project DAP.Presentation.BlazorWeb/DAP.Presentation.BlazorWeb.csproj
   ```
-- 也可使用 [`docs/sql/01_schema.sql`](docs/sql/01_schema.sql) 幂等迁移脚本和
-  [`docs/sql/03_verify.sql`](docs/sql/03_verify.sql) 核验脚本。先备份、检查重复样本并在隔离库
-  演练；脚本不会自动清理重复历史。核验脚本包含需人工判断的查询，不会替代应用启动与业务验收。
+- 也可使用 SQL 脚本部署：先执行 [`docs/sql/01_schema.sql`](docs/sql/01_schema.sql) 全量建库
+  （幂等，可重复执行，与初始迁移等价），再执行 [`docs/sql/02_seed.sql`](docs/sql/02_seed.sql)
+  基础种子（职能域、权限点、内置角色与授权、能源字典；全部 `ON CONFLICT DO NOTHING`）。
+  admin 用户、角色授权对账、大屏卡片与能源字典增量由应用启动时的 `AuthDataInitializer` /
+  `ScreenHubCardInitializer` / `EnergyDictionaryInitializer` 自动补齐。部署后可用
+  [`docs/sql/03_verify.sql`](docs/sql/03_verify.sql) 核验；核验脚本包含需人工判断的查询，
+  不会替代应用启动与业务验收。
+- 压缩前已应用旧迁移（`20260917031558_InitialCreate` … `20261222044520_AddCollectionAlertEvents`）
+  的存量库，表结构已与当前模型一致，无须重建：先备份，再把迁移历史表对齐为单条
+  `InitialCreate` 记录即可继续使用 `dotnet ef database update`：
+  ```sql
+  BEGIN;
+  DELETE FROM "__EFMigrationsHistory";
+  INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+  VALUES ('20261222064510_InitialCreate', '10.0.14');
+  COMMIT;
+  ```
+  操作前请在隔离库演练；若历史表缺少旧记录或表结构落后于 19 迁移版本，请先用压缩前的
+  迁移链补齐，再做上述对齐。
 
 ## Historian 补采与运行监控
 
