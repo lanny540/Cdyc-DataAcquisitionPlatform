@@ -46,7 +46,7 @@ public static class AlertEndpoints
                             })
                             .ToListAsync(cancellationToken))
                         .Where(point => OfflinePointAlertRule.IsOffline(
-                            isEnabled: true,
+                            true,
                             point.LastSuccessfulCommunicationAt,
                             now,
                             offlineMinutes))
@@ -58,12 +58,7 @@ public static class AlertEndpoints
                             point.LastError))
                         .ToList();
 
-                    return Results.Ok(new
-                    {
-                        offlineMinutes,
-                        checkedAt = now,
-                        offline
-                    });
+                    return Results.Ok(new { offlineMinutes, checkedAt = now, offline });
                 })
             .WithName("GetOfflinePointAlerts");
 

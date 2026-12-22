@@ -162,10 +162,11 @@ public sealed class DirectorySyncService(
     /// 「目录返回 0 个账号」在这里整轮作废：目录挂了、BindDn 权限被回收、同步过滤器写错，
     /// 表现都是「返回 0 个」，照常执行的下一步就是把全平台账号停用。
     /// </summary>
-    private async Task<(DirectorySyncRunDto? Abort, IReadOnlyList<LdapDirectoryUser> Records)> TryFetchDirectoryUsersAsync(
-        CurrentUser? actor,
-        string trigger,
-        CancellationToken cancellationToken)
+    private async Task<(DirectorySyncRunDto? Abort, IReadOnlyList<LdapDirectoryUser> Records)>
+        TryFetchDirectoryUsersAsync(
+            CurrentUser? actor,
+            string trigger,
+            CancellationToken cancellationToken)
     {
         IReadOnlyList<LdapDirectoryUser> records;
 

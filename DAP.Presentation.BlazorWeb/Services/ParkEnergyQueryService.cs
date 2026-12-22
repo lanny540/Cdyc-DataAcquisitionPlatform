@@ -962,7 +962,8 @@ public sealed class ParkEnergyQueryService(
         // 「每块表在两个起点前各自最后一条」对应的那几行；早先把全部历史
         // 读回来再内存筛选的写法在运行一年后会明显变慢，不能退回去。
         HashSet<(Guid MeterId, DateTimeOffset ReadAt)> wanted = lastReads
-            .SelectMany(item => new[] { (item.MeterId, item.LastBeforeCurrent), (item.MeterId, item.LastBeforePrevious) })
+            .SelectMany(item =>
+                new[] { (item.MeterId, item.LastBeforeCurrent), (item.MeterId, item.LastBeforePrevious) })
             .Where(pair => pair.Item2.HasValue)
             .Select(pair => (pair.Item1, pair.Item2!.Value))
             .ToHashSet();

@@ -288,14 +288,14 @@ public class ShiftScheduleExcelParserTests
         Assert.Equal(expected, ShiftScheduleExcelParser.NormalizeTeamCode(teamName));
     }
 
-    private static MemoryStream BuildWorkbook(Action<IXLWorksheet, System.Globalization.CultureInfo> fill)
+    private static MemoryStream BuildWorkbook(Action<IXLWorksheet, CultureInfo> fill)
     {
         MemoryStream stream = new();
 
         using (XLWorkbook workbook = new())
         {
             IXLWorksheet worksheet = workbook.Worksheets.Add("排班表");
-            fill(worksheet, System.Globalization.CultureInfo.InvariantCulture);
+            fill(worksheet, CultureInfo.InvariantCulture);
 
             workbook.SaveAs(stream);
         }

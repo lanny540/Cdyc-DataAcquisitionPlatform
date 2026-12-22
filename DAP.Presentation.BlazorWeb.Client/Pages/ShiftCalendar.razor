@@ -65,11 +65,13 @@
                             </MudStack>
                         </MudStack>
                         <MudStack Row="true" Spacing="1">
-                            <MudIconButton Variant="Variant.Text" Icon="@Icons.Material.Filled.ChevronLeft" Color="Color.Secondary"
+                            <MudIconButton Variant="Variant.Text" Icon="@Icons.Material.Filled.ChevronLeft"
+                                           Color="Color.Secondary"
                                            OnClick="@(() => ShiftMonth(-1))" aria-label="上个月"/>
                             <MudButton Variant="Variant.Text" Color="Color.Secondary" OnClick="GoToCurrentMonth">本月
                             </MudButton>
-                            <MudIconButton Variant="Variant.Text" Icon="@Icons.Material.Filled.ChevronRight" Color="Color.Secondary"
+                            <MudIconButton Variant="Variant.Text" Icon="@Icons.Material.Filled.ChevronRight"
+                                           Color="Color.Secondary"
                                            OnClick="@(() => ShiftMonth(1))" aria-label="下个月"/>
                         </MudStack>
                     </MudStack>

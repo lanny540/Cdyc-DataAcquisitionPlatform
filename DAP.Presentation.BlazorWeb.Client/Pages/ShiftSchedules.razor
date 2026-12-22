@@ -7,7 +7,8 @@
     {
         @* —— 整页视图：上传班组排班表，与采集服务器页一致，替代原抽屉弹窗 —— *@
         <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="3">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                      Spacing="3">
                 <MudStack Spacing="1">
                     <MudText Typo="Typo.h4">上传班组排班表</MudText>
                     <MudText Typo="Typo.body1">支持 .xlsx 与 .xls，解析成功后立即入库。</MudText>
@@ -106,7 +107,8 @@
                                     </MudText>
                                 </MudStack>
                             </MudStack>
-                            <MudIconButton Variant="Variant.Text" Icon="@Icons.Material.Filled.Close" Color="Color.Secondary"
+                            <MudIconButton Variant="Variant.Text" Icon="@Icons.Material.Filled.Close"
+                                           Color="Color.Secondary"
                                            Size="Size.Small"
                                            OnClick="ClearSelectedFile" aria-label="移除已选文件"/>
                         </MudStack>
@@ -136,8 +138,9 @@
                     @* 解析问题明细：只列出前 10 条，帮用户直接定位出错的行。 *@
                     @if (_importResult.Validation.Issues.Count > 0)
                     {
-                        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-warning pa-3"
-                                  Elevation="0">
+                        <MudPaper
+                            Class="platform-section-card platform-section-card--tinted platform-accent-warning pa-3"
+                            Elevation="0">
                             <MudText Typo="Typo.subtitle2" Class="mb-2">
                                 解析问题明细（前 @Math.Min(10, _importResult.Validation.Issues.Count) 条）
                             </MudText>
@@ -153,7 +156,8 @@
             </MudStack>
         </MudPaper>
 
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-success pa-4" Elevation="0">
+        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-success pa-4"
+                  Elevation="0">
             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
                       Wrap="Wrap.Wrap" Spacing="2">
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
@@ -175,198 +179,204 @@
     }
     else
     {
-    <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
-        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="3">
-            <MudStack Spacing="0">
-                <MudText Typo="Typo.h4" GutterBottom="true">班组排班时间管理</MudText>
-                <MudText Typo="Typo.body1">
-                    上传班组排班台账（A 列自然日 + 夜班/白班/中班三列班组编号），解析成功后立即入库，
-                    供排班日历与能耗页面使用。
-                </MudText>
-                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mt-2">
-                    <MudChip T="string" Variant="Variant.Outlined" Color="Color.Primary">
-                        @($"{_status?.Teams.Count ?? 0} 个班组")
-                    </MudChip>
-                    <MudChip T="string" Variant="Variant.Outlined"
-                             Color="@(_status?.HasData == true ? Color.Success : Color.Warning)">
-                        @(_status?.HasData == true ? $"已导入 {_status.TotalRows} 条" : "尚未导入")
-                    </MudChip>
-                    @if (_status?.StartDate is not null && _status.EndDate is not null)
-                    {
-                        <MudChip T="string" Variant="Variant.Outlined" Color="Color.Info">
-                            @($"{_status.StartDate:yyyy-MM-dd} ~ {_status.EndDate:yyyy-MM-dd}")
+        <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                      Spacing="3">
+                <MudStack Spacing="0">
+                    <MudText Typo="Typo.h4" GutterBottom="true">班组排班时间管理</MudText>
+                    <MudText Typo="Typo.body1">
+                        上传班组排班台账（A 列自然日 + 夜班/白班/中班三列班组编号），解析成功后立即入库，
+                        供排班日历与能耗页面使用。
+                    </MudText>
+                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mt-2">
+                        <MudChip T="string" Variant="Variant.Outlined" Color="Color.Primary">
+                            @($"{_status?.Teams.Count ?? 0} 个班组")
                         </MudChip>
+                        <MudChip T="string" Variant="Variant.Outlined"
+                                 Color="@(_status?.HasData == true ? Color.Success : Color.Warning)">
+                            @(_status?.HasData == true ? $"已导入 {_status.TotalRows} 条" : "尚未导入")
+                        </MudChip>
+                        @if (_status?.StartDate is not null && _status.EndDate is not null)
+                        {
+                            <MudChip T="string" Variant="Variant.Outlined" Color="Color.Info">
+                                @($"{_status.StartDate:yyyy-MM-dd} ~ {_status.EndDate:yyyy-MM-dd}")
+                            </MudChip>
+                        }
+                    </MudStack>
+                </MudStack>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               OnClick="LoadAsync" Disabled="_isLoading">
+                        刷新
+                    </MudButton>
+                    @if (_status?.HasData == true)
+                    {
+                        <MudButton Variant="Variant.Outlined" Color="Color.Error"
+                                   StartIcon="@Icons.Material.Filled.DeleteSweep"
+                                   OnClick="OpenClearDialog">
+                            清空数据
+                        </MudButton>
                     }
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.UploadFile"
+                               OnClick="OpenImportDialog">
+                        上传 Excel
+                    </MudButton>
                 </MudStack>
             </MudStack>
-            <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
-                <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Refresh"
-                           OnClick="LoadAsync" Disabled="_isLoading">
-                    刷新
-                </MudButton>
-                @if (_status?.HasData == true)
-                {
-                    <MudButton Variant="Variant.Outlined" Color="Color.Error"
-                               StartIcon="@Icons.Material.Filled.DeleteSweep"
-                               OnClick="OpenClearDialog">
-                        清空数据
-                    </MudButton>
-                }
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile"
-                           OnClick="OpenImportDialog">
-                    上传 Excel
-                </MudButton>
-            </MudStack>
-        </MudStack>
-    </MudPaper>
+        </MudPaper>
 
-    @if (!string.IsNullOrWhiteSpace(_message))
-    {
-        <MudAlert Severity="@_messageSeverity" Dense="true" Variant="Variant.Outlined">@_message</MudAlert>
-    }
+        @if (!string.IsNullOrWhiteSpace(_message))
+        {
+            <MudAlert Severity="@_messageSeverity" Dense="true" Variant="Variant.Outlined">@_message</MudAlert>
+        }
 
-    <MudGrid Spacing="3">
-        <MudItem xs="12" sm="6" lg="4">
-            <MudPaper Class="platform-stat-card platform-stat-card--tinted platform-accent-secondary pa-4" Elevation="0">
-                <div class="platform-stat-header">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" sm="6" lg="4">
+                <MudPaper Class="platform-stat-card platform-stat-card--tinted platform-accent-secondary pa-4"
+                          Elevation="0">
+                    <div class="platform-stat-header">
                     <span class="platform-section-icon">
                         <MudIcon Icon="@Icons.Material.Filled.Groups" Size="Size.Small"/>
                     </span>
-                    <MudText Typo="Typo.caption">班组数量</MudText>
-                </div>
-                <MudText Typo="Typo.h3">@(_status?.Teams.Count ?? 0)</MudText>
-                <MudText Typo="Typo.body2" Class="home-stat-supporting">按班组编号 1–4 对应班组-甲乙丙丁</MudText>
-            </MudPaper>
-        </MudItem>
-        <MudItem xs="12" sm="6" lg="4">
-            <MudPaper Class="platform-stat-card platform-stat-card--tinted platform-accent-info pa-4" Elevation="0">
-                <div class="platform-stat-header">
+                        <MudText Typo="Typo.caption">班组数量</MudText>
+                    </div>
+                    <MudText Typo="Typo.h3">@(_status?.Teams.Count ?? 0)</MudText>
+                    <MudText Typo="Typo.body2" Class="home-stat-supporting">按班组编号 1–4 对应班组-甲乙丙丁</MudText>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" sm="6" lg="4">
+                <MudPaper Class="platform-stat-card platform-stat-card--tinted platform-accent-info pa-4" Elevation="0">
+                    <div class="platform-stat-header">
                     <span class="platform-section-icon">
                         <MudIcon Icon="@Icons.Material.Filled.EventNote" Size="Size.Small"/>
                     </span>
-                    <MudText Typo="Typo.caption">排班天数</MudText>
-                </div>
-                <MudText Typo="Typo.h3">@DutyDayCount</MudText>
-                <MudText Typo="Typo.body2" Class="home-stat-supporting">已覆盖的自然日数量</MudText>
-            </MudPaper>
-        </MudItem>
-        <MudItem xs="12" sm="6" lg="4">
-            <MudPaper Class="platform-stat-card platform-stat-card--tinted platform-accent-success pa-4" Elevation="0">
-                <div class="platform-stat-header">
+                        <MudText Typo="Typo.caption">排班天数</MudText>
+                    </div>
+                    <MudText Typo="Typo.h3">@DutyDayCount</MudText>
+                    <MudText Typo="Typo.body2" Class="home-stat-supporting">已覆盖的自然日数量</MudText>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" sm="6" lg="4">
+                <MudPaper Class="platform-stat-card platform-stat-card--tinted platform-accent-success pa-4"
+                          Elevation="0">
+                    <div class="platform-stat-header">
                     <span class="platform-section-icon">
                         <MudIcon Icon="@Icons.Material.Filled.Schedule" Size="Size.Small"/>
                     </span>
-                    <MudText Typo="Typo.caption">班次总数</MudText>
-                </div>
-                <MudText Typo="Typo.h3">@(_status?.TotalRows ?? 0)</MudText>
-                <MudText Typo="Typo.body2" Class="home-stat-supporting">已入库的班次记录总数</MudText>
-            </MudPaper>
-        </MudItem>
-    </MudGrid>
+                        <MudText Typo="Typo.caption">班次总数</MudText>
+                    </div>
+                    <MudText Typo="Typo.h3">@(_status?.TotalRows ?? 0)</MudText>
+                    <MudText Typo="Typo.body2" Class="home-stat-supporting">已入库的班次记录总数</MudText>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
 
-    <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-info" Elevation="0">
-        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="2"
-                  Class="pa-4">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-info" Elevation="0">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                      Spacing="2"
+                      Class="pa-4">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
                 <span class="platform-section-icon">
                     <MudIcon Icon="@Icons.Material.Filled.TableRows" Size="Size.Small"/>
                 </span>
-                <MudStack Spacing="0">
-                    <MudText Typo="Typo.h6" Class="platform-card-title">排班明细</MudText>
-                    <MudText Typo="Typo.body2" Class="platform-card-description">
-                        每班 8 小时，全天由 3 个班次覆盖 24 小时，4 个班组循环轮转。
-                    </MudText>
+                    <MudStack Spacing="0">
+                        <MudText Typo="Typo.h6" Class="platform-card-title">排班明细</MudText>
+                        <MudText Typo="Typo.body2" Class="platform-card-description">
+                            每班 8 小时，全天由 3 个班次覆盖 24 小时，4 个班组循环轮转。
+                        </MudText>
+                    </MudStack>
+                </MudStack>
+                <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+                    <MudSelect T="string" Label="按班组筛选" Value="_teamFilter" ValueChanged="OnTeamFilterChangedAsync"
+                               Dense="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 180px;">
+                        @foreach (ShiftTeamDto team in _status?.Teams ?? [])
+                        {
+                            <MudSelectItem T="string" Value="@team.TeamCode">@team.TeamName</MudSelectItem>
+                        }
+                    </MudSelect>
                 </MudStack>
             </MudStack>
-            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
-                <MudSelect T="string" Label="按班组筛选" Value="_teamFilter" ValueChanged="OnTeamFilterChangedAsync"
-                           Dense="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 180px;">
-                    @foreach (ShiftTeamDto team in _status?.Teams ?? [])
-                    {
-                        <MudSelectItem T="string" Value="@team.TeamCode">@team.TeamName</MudSelectItem>
-                    }
-                </MudSelect>
-            </MudStack>
-        </MudStack>
 
-        <MudDivider/>
+            <MudDivider/>
 
-        <MudTable Items="_visibleRows"
-                  Dense="true"
-                  Hover="true"
-                  Loading="_isLoading"
-                  RowsPerPage="10"
-                  Breakpoint="Breakpoint.Sm"
-                  Class="platform-data-table shift-schedule-table">
-            <HeaderContent>
-                <MudTh>自然日</MudTh>
-                <MudTh>班组</MudTh>
-                <MudTh>班次</MudTh>
-                <MudTh>上班</MudTh>
-                <MudTh>下班</MudTh>
-                <MudTh>工时</MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd DataLabel="自然日">
-                    <MudText Typo="Typo.body2" Class="platform-timestamp">
-                        @context.WorkDate.ToString("yyyy-MM-dd")
-                        @if (context.WorkDate.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
-                        {
-                            <span
-                                class="platform-calendar-more">（@(context.WorkDate.DayOfWeek == DayOfWeek.Saturday ? "周六" : "周日")）</span>
-                        }
-                    </MudText>
-                </MudTd>
-                <MudTd DataLabel="班组">
-                    <MudText Typo="Typo.body2" Class="platform-table-primary">@context.TeamName</MudText>
-                </MudTd>
-                <MudTd DataLabel="班次">
-                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
-                             Color="@(context.IsRestDay ? Color.Warning : Color.Primary)">
-                        @context.ShiftName
-                    </MudChip>
-                </MudTd>
-                <MudTd DataLabel="上班">
-                    <MudText Typo="Typo.body2" Class="platform-timestamp">
-                        @(context.IsRestDay ? "--" : context.StartTime.ToString("HH\\:mm"))
-                    </MudText>
-                </MudTd>
-                <MudTd DataLabel="下班">
-                    <MudText Typo="Typo.body2" Class="platform-timestamp">
-                        @(context.IsRestDay ? "--" : context.EndTime.ToString("HH\\:mm"))
-                    </MudText>
-                </MudTd>
-                <MudTd DataLabel="工时">
-                    <MudText Typo="Typo.body2" Class="platform-table-primary">
-                        @(context.IsRestDay ? "轮休" : $"{context.DurationHours:0.##} h")
-                    </MudText>
-                </MudTd>
-            </RowTemplate>
-            <NoRecordsContent>
-                @* MudTable 在 Loading 时也会渲染本插槽，必须一并受 _isLoading 约束，
+            <MudTable Items="_visibleRows"
+                      Dense="true"
+                      Hover="true"
+                      Loading="_isLoading"
+                      RowsPerPage="10"
+                      Breakpoint="Breakpoint.Sm"
+                      Class="platform-data-table shift-schedule-table">
+                <HeaderContent>
+                    <MudTh>自然日</MudTh>
+                    <MudTh>班组</MudTh>
+                    <MudTh>班次</MudTh>
+                    <MudTh>上班</MudTh>
+                    <MudTh>下班</MudTh>
+                    <MudTh>工时</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="自然日">
+                        <MudText Typo="Typo.body2" Class="platform-timestamp">
+                            @context.WorkDate.ToString("yyyy-MM-dd")
+                            @if (context.WorkDate.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+                            {
+                                <span
+                                    class="platform-calendar-more">（@(context.WorkDate.DayOfWeek == DayOfWeek.Saturday ? "周六" : "周日")）</span>
+                            }
+                        </MudText>
+                    </MudTd>
+                    <MudTd DataLabel="班组">
+                        <MudText Typo="Typo.body2" Class="platform-table-primary">@context.TeamName</MudText>
+                    </MudTd>
+                    <MudTd DataLabel="班次">
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                 Color="@(context.IsRestDay ? Color.Warning : Color.Primary)">
+                            @context.ShiftName
+                        </MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="上班">
+                        <MudText Typo="Typo.body2" Class="platform-timestamp">
+                            @(context.IsRestDay ? "--" : context.StartTime.ToString("HH\\:mm"))
+                        </MudText>
+                    </MudTd>
+                    <MudTd DataLabel="下班">
+                        <MudText Typo="Typo.body2" Class="platform-timestamp">
+                            @(context.IsRestDay ? "--" : context.EndTime.ToString("HH\\:mm"))
+                        </MudText>
+                    </MudTd>
+                    <MudTd DataLabel="工时">
+                        <MudText Typo="Typo.body2" Class="platform-table-primary">
+                            @(context.IsRestDay ? "轮休" : $"{context.DurationHours:0.##} h")
+                        </MudText>
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    @* MudTable 在 Loading 时也会渲染本插槽，必须一并受 _isLoading 约束，
                    否则首屏会同时出现进度圈与「还没有排班数据」这种错误空态。 *@
-                @if (!_isLoading)
-                {
-                    <div class="platform-empty-state platform-accent-primary">
+                    @if (!_isLoading)
+                    {
+                        <div class="platform-empty-state platform-accent-primary">
                         <span class="platform-empty-icon">
                             <MudIcon Icon="@Icons.Material.Filled.UploadFile" Size="Size.Large"/>
                         </span>
-                        <MudText Typo="Typo.h6">还没有排班数据</MudText>
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">
-                            点击右上角「上传 Excel」导入班组排班台账，导入后即可在排班日历与能耗页面使用。
-                        </MudText>
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2"
-                                   OnClick="OpenImportDialog">
-                            上传 Excel
-                        </MudButton>
-                    </div>
-                }
-            </NoRecordsContent>
-            <PagerContent>
-                <MudTablePager PageSizeOptions="@(new[] { 10, 20, 50 })" RowsPerPageString="每页条数"/>
-            </PagerContent>
-        </MudTable>
-    </MudPaper>
+                            <MudText Typo="Typo.h6">还没有排班数据</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                点击右上角「上传 Excel」导入班组排班台账，导入后即可在排班日历与能耗页面使用。
+                            </MudText>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2"
+                                       OnClick="OpenImportDialog">
+                                上传 Excel
+                            </MudButton>
+                        </div>
+                    }
+                </NoRecordsContent>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="@(new[] { 10, 20, 50 })" RowsPerPageString="每页条数"/>
+                </PagerContent>
+            </MudTable>
+        </MudPaper>
     }
 
     <MudDialog @bind-Visible="_isClearConfirmOpen" Options="PlatformDialogs.Confirm" AriaLabel="确认清空排班数据">

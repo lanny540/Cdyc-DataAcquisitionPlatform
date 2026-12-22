@@ -225,8 +225,10 @@ public sealed partial class CollectionDataPageViewModel : PageViewModelBase
         RestartCountdown();
     }
 
-    private static string FormatTime(DateTimeOffset? time) =>
-        time?.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss") ?? "未记录";
+    private static string FormatTime(DateTimeOffset? time)
+    {
+        return time?.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss") ?? "未记录";
+    }
 
     /// <summary>
     /// 按当前状态启停定时器。页面不可见时绝不运行，否则会在后台持续请求接口。

@@ -78,7 +78,8 @@ public partial class DesignSystemGuardTests
             string text = ReadRepoFile(file);
             string name = Path.GetFileNameWithoutExtension(file);
             // 外壳布局（菜单折叠钮等）不属于页面组件风格，按钮规则不扫描 Layout 目录
-            bool isShell = file.Contains($"{Path.DirectorySeparatorChar}Layout{Path.DirectorySeparatorChar}", StringComparison.Ordinal);
+            bool isShell = file.Contains($"{Path.DirectorySeparatorChar}Layout{Path.DirectorySeparatorChar}",
+                StringComparison.Ordinal);
 
             foreach (Match match in MudOpeningTagRegex().Matches(text))
             {
@@ -90,7 +91,7 @@ public partial class DesignSystemGuardTests
                 string? variant = ReadAttribute(attributes, "Variant")?.Replace("Variant.", string.Empty);
                 string? color = ReadAttribute(attributes, "Color")?.Replace("Color.", string.Empty);
                 bool isDynamic = (variant?.StartsWith("@", StringComparison.Ordinal) ?? false)
-                    || (color?.StartsWith("@", StringComparison.Ordinal) ?? false);
+                                 || (color?.StartsWith("@", StringComparison.Ordinal) ?? false);
 
                 if (component is "Button" or "IconButton")
                 {
@@ -102,13 +103,14 @@ public partial class DesignSystemGuardTests
                         if (color is null or "Default" or "Inherit")
                         {
                             offenders.Add($"{where}: 按钮颜色为 {color ?? "（省略）"}，" +
-                                "主操作=Primary、次操作/取消=Secondary、危险=Error，不得使用默认灰");
+                                          "主操作=Primary、次操作/取消=Secondary、危险=Error，不得使用默认灰");
                         }
 
-                        if (!isIconButton && (variant ?? defaultVariant) == "Filled" && color is not null && !filledColors.Contains(color))
+                        if (!isIconButton && (variant ?? defaultVariant) == "Filled" && color is not null &&
+                            !filledColors.Contains(color))
                         {
                             offenders.Add($"{where}: 填充按钮用了 {color}，填充态只用于主操作（Primary）、" +
-                                "破坏性确认（Error）与敏感操作确认（Warning）");
+                                          "破坏性确认（Error）与敏感操作确认（Warning）");
                         }
                     }
 
@@ -127,7 +129,8 @@ public partial class DesignSystemGuardTests
 
                 if (inputComponents.Contains(component))
                 {
-                    if (variant != "Outlined" || !attributes.Contains("Margin=\"Margin.Dense\"", StringComparison.Ordinal))
+                    if (variant != "Outlined" ||
+                        !attributes.Contains("Margin=\"Margin.Dense\"", StringComparison.Ordinal))
                     {
                         offenders.Add($"{where}: 输入类组件须为 Variant.Outlined + Margin.Dense（当前 {variant ?? "默认"}）");
                     }
@@ -735,7 +738,10 @@ public partial class DesignSystemGuardTests
         double y = (0.2126 * r) + (0.7152 * g) + (0.0722 * bl);
         double z = ((0.0193 * r) + (0.1192 * g) + (0.9505 * bl)) / 1.08883;
 
-        static double Pivot(double t) => t > 0.008856 ? Math.Cbrt(t) : (7.787 * t) + (16.0 / 116.0);
+        static double Pivot(double t)
+        {
+            return t > 0.008856 ? Math.Cbrt(t) : (7.787 * t) + (16.0 / 116.0);
+        }
 
         double fx = Pivot(x);
         double fy = Pivot(y);

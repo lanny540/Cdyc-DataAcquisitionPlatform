@@ -49,12 +49,19 @@ public sealed class CollectionDataDomainTests
         db.CollectionDataRecords.AddRange(
             new CollectionDataRecord
             {
-                Id = Guid.NewGuid(), CollectionPointId = paper.Id, MetricName = "量", Unit = "t",
-                CollectedAt = Now.AddSeconds(2), InsertedAt = Now.AddMinutes(1)
+                Id = Guid.NewGuid(),
+                CollectionPointId = paper.Id,
+                MetricName = "量",
+                Unit = "t",
+                CollectedAt = Now.AddSeconds(2),
+                InsertedAt = Now.AddMinutes(1)
             },
             new CollectionDataRecord
             {
-                Id = Guid.NewGuid(), CollectionPointId = paper.Id, MetricName = "压力", Unit = "kPa",
+                Id = Guid.NewGuid(),
+                CollectionPointId = paper.Id,
+                MetricName = "压力",
+                Unit = "kPa",
                 CollectedAt = Now.AddSeconds(3)
             });
         await db.SaveChangesAsync();
@@ -85,7 +92,9 @@ public sealed class CollectionDataDomainTests
         BusinessDomain printing = await db.BusinessDomains.SingleAsync(domain => domain.Code == Printing);
         BusinessDomain energy = await db.BusinessDomains.SingleAsync(domain => domain.Code == Energy);
         db.DepartmentDomainGrants.Add(new DepartmentDomainGrant
-            { DepartmentId = fixture.Viewer.DepartmentId!.Value, DomainId = printing.Id });
+        {
+            DepartmentId = fixture.Viewer.DepartmentId!.Value, DomainId = printing.Id
+        });
         await db.SaveChangesAsync();
         CollectionDataAccessService reader = CreateReader(db, fixture.Viewer.Id, [Paper, Printing, Energy]);
         DataAcquisitionPlatformService points = new(db, new PostgreSqlCollectionPointRepository(db),
@@ -109,7 +118,8 @@ public sealed class CollectionDataDomainTests
         energy.IsEnabled = true;
         await db.SaveChangesAsync();
         Assert.DoesNotContain(await reader.ReadAsync(10, Energy), record => record.CollectionPointId == point.Id);
-        await Assert.ThrowsAsync<ForbiddenAccessException>(() => reader.ReadHistoryAsync(history with { DomainCode = Energy }));
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+            reader.ReadHistoryAsync(history with { DomainCode = Energy }));
 
         printing.IsEnabled = false;
         await db.SaveChangesAsync();
@@ -182,7 +192,7 @@ public sealed class CollectionDataDomainTests
         using SqliteTestDatabase database = new();
         using DataAcquisitionPlatformDbContext db = database.CreateContext();
         Fixture fixture = await SeedAsync(db);
-        CollectionDataAccessService board = CreateReader(db, Guid.Empty, [Paper, Printing], isBoard: true);
+        CollectionDataAccessService board = CreateReader(db, Guid.Empty, [Paper, Printing], true);
         Assert.Equal("PAPER", Assert.Single(await board.ReadAsync(10, null)).CollectionPointCode);
 
         fixture.Paper.IsEnabled = false;
@@ -227,7 +237,8 @@ public sealed class CollectionDataDomainTests
 
         await Assert.ThrowsAsync<InvalidCollectionPointDomainException>(() =>
             points.UpsertCollectionPointAsync(update with { OwnerDomainId = fixture.DisabledDomainId }));
-        CollectionPointDto point = await points.UpsertCollectionPointAsync(update with { OwnerDomainId = fixture.Paper.Id });
+        CollectionPointDto point =
+            await points.UpsertCollectionPointAsync(update with { OwnerDomainId = fixture.Paper.Id });
         Assert.Equal(fixture.Paper.Id, point.OwnerDomainId);
         Assert.Equal(fixture.Paper.Id, (await points.UpsertCollectionPointAsync(update)).OwnerDomainId);
         Assert.Contains(await reader.ReadAsync(10, Paper), record => record.CollectionPointCode == "LEGACY");
@@ -297,7 +308,10 @@ public sealed class CollectionDataDomainTests
 
     private sealed class FixedClock : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => Now.AddHours(1);
+        public override DateTimeOffset GetUtcNow()
+        {
+            return Now.AddHours(1);
+        }
     }
 
     private static async Task<Fixture> SeedAsync(DataAcquisitionPlatformDbContext db)
@@ -323,11 +337,20 @@ public sealed class CollectionDataDomainTests
     {
         CollectionPoint point = new()
         {
-            Id = Guid.NewGuid(), Code = code, Name = code, Protocol = "HTTP", Endpoint = "source", OwnerDomain = owner
+            Id = Guid.NewGuid(),
+            Code = code,
+            Name = code,
+            Protocol = "HTTP",
+            Endpoint = "source",
+            OwnerDomain = owner
         };
         db.CollectionDataRecords.Add(new CollectionDataRecord
         {
-            Id = Guid.NewGuid(), CollectionPoint = point, MetricName = "量", Unit = "t", CollectedAt = Now.AddSeconds(second)
+            Id = Guid.NewGuid(),
+            CollectionPoint = point,
+            MetricName = "量",
+            Unit = "t",
+            CollectedAt = Now.AddSeconds(second)
         });
     }
 
@@ -335,6 +358,9 @@ public sealed class CollectionDataDomainTests
 
     private sealed class FixedUser(CurrentUser? user) : ICurrentUserContext
     {
-        public Task<CurrentUser?> GetUserAsync(CancellationToken cancellationToken = default) => Task.FromResult(user);
+        public Task<CurrentUser?> GetUserAsync(CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(user);
+        }
     }
 }

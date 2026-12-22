@@ -136,13 +136,15 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
         HashSet<Guid> selected = requested.ToHashSet();
         Guid[] added = selected.Except(existing.Select(share => share.DomainId)).ToArray();
         if (added.Length > 0 && await _dbContext.BusinessDomains.CountAsync(
-                domain => added.Contains(domain.Id) && domain.IsEnabled && !domain.IsSystem, cancellationToken) != added.Length)
+                domain => added.Contains(domain.Id) && domain.IsEnabled && !domain.IsSystem, cancellationToken) !=
+            added.Length)
         {
             throw new InvalidCollectionPointDomainException();
         }
 
         shares.RemoveRange(existing.Where(share => !selected.Contains(share.DomainId)));
-        shares.AddRange(added.Select(id => new CollectionPointDomainShare { CollectionPointId = pointId, DomainId = id }));
+        shares.AddRange(
+            added.Select(id => new CollectionPointDomainShare { CollectionPointId = pointId, DomainId = id }));
         return selected.ToArray();
     }
 
@@ -181,7 +183,8 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
         }
 
         const string historyConflict = "该点位已有采集历史，不能删除。停止采集请改为停用点位。";
-        if (await _dbContext.CollectionDataRecords.AnyAsync(record => record.CollectionPointId == id, cancellationToken))
+        if (await _dbContext.CollectionDataRecords.AnyAsync(record => record.CollectionPointId == id,
+                cancellationToken))
         {
             throw new CollectionPointConflictException(historyConflict);
         }
@@ -192,12 +195,18 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
             await _dbContext.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException
-            { SqlState: PostgresErrorCodes.ForeignKeyViolation, ConstraintName: CollectionDataRecordConfiguration.PointForeignKey })
+                                           {
+                                               SqlState: PostgresErrorCodes.ForeignKeyViolation,
+                                               ConstraintName: CollectionDataRecordConfiguration.PointForeignKey
+                                           })
         {
             throw new CollectionPointConflictException(historyConflict);
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException
-            { SqlState: PostgresErrorCodes.ForeignKeyViolation, ConstraintName: ManagedDataDefinitionConfiguration.PointForeignKey })
+                                           {
+                                               SqlState: PostgresErrorCodes.ForeignKeyViolation,
+                                               ConstraintName: ManagedDataDefinitionConfiguration.PointForeignKey
+                                           })
         {
             throw new CollectionPointConflictException(nodeConflict);
         }
@@ -205,8 +214,11 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
         return true;
     }
 
-    private Task<bool> HasActiveDefinitionAsync(Guid pointId, CancellationToken cancellationToken) =>
-        _dbContext.ManagedDataDefinitions.AnyAsync(definition => definition.CollectionPointId == pointId, cancellationToken);
+    private Task<bool> HasActiveDefinitionAsync(Guid pointId, CancellationToken cancellationToken)
+    {
+        return _dbContext.ManagedDataDefinitions.AnyAsync(definition => definition.CollectionPointId == pointId,
+            cancellationToken);
+    }
 
     /// <inheritdoc />
     public Task<IReadOnlyCollection<ManagedDataDefinitionDto>> GetManagedDataDefinitionsAsync(
@@ -346,7 +358,8 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
         definition.UpdatedAt = deletedAt;
 
         // 只停用同步采集点，不删除点位及其历史记录；节点本身也保留为归档行。
-        await DisableCollectionPointForManagedDefinitionAsync(definition.CollectionPointId, deletedAt, cancellationToken);
+        await DisableCollectionPointForManagedDefinitionAsync(definition.CollectionPointId, deletedAt,
+            cancellationToken);
         definition.CollectionPointId = null;
         await _dbContext.SaveChangesAsync(cancellationToken);
         return true;
@@ -393,9 +406,11 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
         }
 
         CollectionPoint? collectionPoint = managedDefinitionId is { } definitionId
-            ? await _dbContext.ManagedDataDefinitions.Where(definition => definition.Id == definitionId && definition.IsEnabled)
+            ? await _dbContext.ManagedDataDefinitions
+                .Where(definition => definition.Id == definitionId && definition.IsEnabled)
                 .Select(definition => definition.CollectionPoint).SingleOrDefaultAsync(cancellationToken)
-            : await _collectionPointRepository.GetByCodeAsync(NormalizeCode(request.CollectionPointCode), cancellationToken);
+            : await _collectionPointRepository.GetByCodeAsync(NormalizeCode(request.CollectionPointCode),
+                cancellationToken);
         if (collectionPoint is null)
         {
             throw new CollectionDataRejectedException("采集点未登记，请先配置点位。");
@@ -457,22 +472,29 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
         }
 
         DateTimeOffset receivedAt = DateTimeOffset.UtcNow;
-        var ordered = samples.Select(sample =>
+        (DateTimeOffset At, decimal Value)[] ordered = samples.Select(sample =>
             {
                 long ticks = sample.CollectedAt.UtcTicks;
-                return (At: new DateTimeOffset(ticks - ticks % TimeSpan.TicksPerMicrosecond, TimeSpan.Zero), sample.Value);
+                return (At: new DateTimeOffset(ticks - (ticks % TimeSpan.TicksPerMicrosecond), TimeSpan.Zero),
+                    sample.Value);
             })
             .DistinctBy(sample => sample.At).OrderBy(sample => sample.At).ToArray();
         DateTimeOffset[] times = ordered.Select(sample => sample.At).ToArray();
-        var existing = await _dbContext.CollectionDataRecords.AsNoTracking()
+        Dictionary<DateTimeOffset, CollectionDataRecord> existing = await _dbContext.CollectionDataRecords
+            .AsNoTracking()
             .Where(record => record.CollectionPointId == point.Id && record.MetricName == metric &&
                              times.Contains(record.CollectedAt))
             .ToDictionaryAsync(record => record.CollectedAt, cancellationToken);
         CollectionDataRecord[] pending = ordered.Where(sample => !existing.ContainsKey(sample.At))
             .Select(sample => new CollectionDataRecord
             {
-                Id = Guid.NewGuid(), CollectionPointId = point.Id, MetricName = metric, Value = sample.Value,
-                Unit = unit, CollectedAt = sample.At, InsertedAt = receivedAt
+                Id = Guid.NewGuid(),
+                CollectionPointId = point.Id,
+                MetricName = metric,
+                Value = sample.Value,
+                Unit = unit,
+                CollectedAt = sample.At,
+                InsertedAt = receivedAt
             }).ToArray();
 
         _dbContext.CollectionDataRecords.AddRange(pending);
@@ -526,7 +548,8 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
         }
     }
 
-    private Task<CollectionDataRecord?> FindSampleAsync(CollectionDataRecord record, CancellationToken cancellationToken)
+    private Task<CollectionDataRecord?> FindSampleAsync(CollectionDataRecord record,
+        CancellationToken cancellationToken)
     {
         return _dbContext.CollectionDataRecords.AsNoTracking().FirstOrDefaultAsync(
             item => item.CollectionPointId == record.CollectionPointId &&
@@ -562,8 +585,8 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
             pointsByCode[code] = point;
         }
 
-        foreach ((LocalCollectionPointDto localPoint, int index) in request.Points.Select(
-                     (point, index) => (point, index)))
+        foreach ((LocalCollectionPointDto localPoint, int index) in request.Points.Select((point, index) =>
+                     (point, index)))
         {
             string normalizedCode = normalizedCodes[index];
 
@@ -793,7 +816,8 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
             : null;
         if (collectionPoint?.Code != definition.Code)
         {
-            CollectionPoint? matchingPoint = await _collectionPointRepository.GetByCodeAsync(definition.Code, cancellationToken);
+            CollectionPoint? matchingPoint =
+                await _collectionPointRepository.GetByCodeAsync(definition.Code, cancellationToken);
             if (matchingPoint is not null)
             {
                 if (!isNew || await HasActiveDefinitionAsync(matchingPoint.Id, cancellationToken))
@@ -914,8 +938,10 @@ public sealed class DataAcquisitionPlatformService : IDataAcquisitionPlatformSer
         }
     }
 
-    private static string ReadHistorianMode(string json) =>
-        ParseJsonDictionary(json).GetValueOrDefault("queryMode", "CurrentValue");
+    private static string ReadHistorianMode(string json)
+    {
+        return ParseJsonDictionary(json).GetValueOrDefault("queryMode", "CurrentValue");
+    }
 
     private static Dictionary<string, string> ParseJsonDictionary(string json)
     {

@@ -383,12 +383,20 @@ public sealed class AdminDomainServiceTests
         BusinessDomain domain = new() { Id = Guid.NewGuid(), Code = "point-domain", Name = "采集域" };
         CollectionPoint owner = new()
         {
-            Id = Guid.NewGuid(), Code = "OWNER", Name = "归属点", Protocol = "HTTP", Endpoint = "source",
+            Id = Guid.NewGuid(),
+            Code = "OWNER",
+            Name = "归属点",
+            Protocol = "HTTP",
+            Endpoint = "source",
             OwnerDomain = domain
         };
         CollectionPoint shared = new()
         {
-            Id = Guid.NewGuid(), Code = "SHARED", Name = "共享点", Protocol = "HTTP", Endpoint = "source"
+            Id = Guid.NewGuid(),
+            Code = "SHARED",
+            Name = "共享点",
+            Protocol = "HTTP",
+            Endpoint = "source"
         };
         shared.DomainShares.Add(new CollectionPointDomainShare { DomainId = domain.Id });
         db.AddRange(domain, owner, shared);

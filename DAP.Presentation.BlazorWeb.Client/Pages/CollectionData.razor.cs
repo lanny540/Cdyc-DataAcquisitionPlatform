@@ -143,6 +143,7 @@ public partial class CollectionData
             {
                 return;
             }
+
             _records = records
                 .OrderByDescending(item => item.CollectedAt)
                 .ToArray();
@@ -177,9 +178,11 @@ public partial class CollectionData
         bool denied = exception is CollectionDataAccessException;
         bool keepRecords = silent && !denied && Records.Length > 0;
         string reason = UserFacingErrors.Describe(exception);
-        _message = denied ? reason : keepRecords
-            ? $"自动刷新失败，暂显示上次记录：{reason}"
-            : $"采集记录加载失败：{reason}";
+        _message = denied
+            ? reason
+            : keepRecords
+                ? $"自动刷新失败，暂显示上次记录：{reason}"
+                : $"采集记录加载失败：{reason}";
         _messageSeverity = denied || keepRecords ? Severity.Warning : Severity.Error;
 
         if (!keepRecords)

@@ -90,7 +90,14 @@ public sealed class ScreenHubAdminService(
         await db.SaveChangesAsync(cancellationToken);
 
         await audit.RecordAsync(actor, "screen-hub-card.create", "screen-hub-card", card.Id.ToString(), title, true,
-            new { card.Route, card.IconKey, card.Accent, card.SortOrder, card.IsEnabled });
+            new
+            {
+                card.Route,
+                card.IconKey,
+                card.Accent,
+                card.SortOrder,
+                card.IsEnabled
+            });
         return new AuthOperationResultDto(true, null);
     }
 
@@ -135,7 +142,14 @@ public sealed class ScreenHubAdminService(
         await db.SaveChangesAsync(cancellationToken);
 
         await audit.RecordAsync(actor, "screen-hub-card.update", "screen-hub-card", card.Id.ToString(), title, true,
-            new { card.Route, card.IconKey, card.Accent, card.SortOrder, card.IsEnabled });
+            new
+            {
+                card.Route,
+                card.IconKey,
+                card.Accent,
+                card.SortOrder,
+                card.IsEnabled
+            });
         return new AuthOperationResultDto(true, null);
     }
 

@@ -18,6 +18,7 @@ public sealed class ManagedDataCollectionScheduler(
 {
     private readonly ManagedDataSchedulerOptions _options = options.Value;
     private readonly ConcurrentDictionary<Guid, (DateTimeOffset DueAt, int Failures)> _schedule = new();
+
     private readonly AcquisitionCircuitBreaker _breaker = new(
         Math.Max(2, options.Value.BreakerFailureThreshold),
         Math.Max(60, options.Value.BreakerCooldownSeconds));
@@ -90,13 +91,14 @@ public sealed class ManagedDataCollectionScheduler(
         }
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        var due = scheduled.Select(definition => (Definition: definition, DueAt: GetDueAt(definition, now)))
+        (ManagedDataDefinitionDto Definition, DateTimeOffset DueAt)[] due = scheduled
+            .Select(definition => (Definition: definition, DueAt: GetDueAt(definition, now)))
             .Where(job => job.DueAt <= now).OrderBy(job => job.DueAt).ToArray();
 
         // 熔断隔离的节点不进入本轮执行：连续失败达到阈值后跳过请求（见 AcquisitionCircuitBreaker）。
-        var dispatchable = new List<(ManagedDataDefinitionDto Definition, DateTimeOffset DueAt)>(due.Length);
+        List<(ManagedDataDefinitionDto Definition, DateTimeOffset DueAt)> dispatchable = new(due.Length);
         int breakerSkipped = 0;
-        foreach (var job in due)
+        foreach ((ManagedDataDefinitionDto Definition, DateTimeOffset DueAt) job in due)
         {
             if (_breaker.ShouldDispatch(job.Definition.Id, now))
             {
@@ -122,28 +124,30 @@ public sealed class ManagedDataCollectionScheduler(
                 CancellationToken = cancellationToken
             }, async (group, token) =>
             {
-                foreach (var job in group)
+                foreach ((ManagedDataDefinitionDto Definition, DateTimeOffset DueAt) job in group)
                 {
-                    PlatformMetrics.RecordCollectionDispatchDelay(Math.Max(0, (DateTimeOffset.UtcNow - job.DueAt).TotalSeconds));
+                    PlatformMetrics.RecordCollectionDispatchDelay(Math.Max(0,
+                        (DateTimeOffset.UtcNow - job.DueAt).TotalSeconds));
                     long started = Stopwatch.GetTimestamp();
-                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
                     deadline.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(_options.ExecutionTimeoutSeconds, 10, 600)));
                     try
                     {
-                        ManagedDataExecutionResultDto result = await CollectDefinitionAsync(job.Definition, deadline.Token);
+                        ManagedDataExecutionResultDto result =
+                            await CollectDefinitionAsync(job.Definition, deadline.Token);
                         SetNextAttempt(job.Definition, result.Success, result.HistoricalBacklogPending);
-                        ReportOutcome(job.Definition, result.Success, executionTimeout: false);
+                        ReportOutcome(job.Definition, result.Success, false);
                     }
                     catch (OperationCanceledException) when (!token.IsCancellationRequested)
                     {
                         SetNextAttempt(job.Definition, false);
-                        ReportOutcome(job.Definition, success: false, executionTimeout: true);
+                        ReportOutcome(job.Definition, false, true);
                         logger.LogWarning("后台数据 {Code} 执行超时，将退避后重试。", job.Definition.Code);
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         SetNextAttempt(job.Definition, false);
-                        ReportOutcome(job.Definition, success: false, executionTimeout: false);
+                        ReportOutcome(job.Definition, false, false);
                         logger.LogError(ex, "后台数据 {Code} 调度失败。", job.Definition.Code);
                     }
                     finally
@@ -164,7 +168,9 @@ public sealed class ManagedDataCollectionScheduler(
     {
         PlatformMetrics.RecordCollectionExecution(success
             ? "success"
-            : executionTimeout ? "timeout" : "failure");
+            : executionTimeout
+                ? "timeout"
+                : "failure");
 
         string? transition = _breaker.OnResult(definition.Id, success, DateTimeOffset.UtcNow);
         if (transition is not null)
@@ -232,7 +238,9 @@ public sealed class ManagedDataCollectionScheduler(
     private DateTimeOffset GetDueAt(ManagedDataDefinitionDto definition, DateTimeOffset now)
     {
         // 数据源时间不参与调度：旧值和时钟偏差均不应改变轮询频率。
-        return _schedule.TryGetValue(definition.Id, out var schedule) ? schedule.DueAt : now;
+        return _schedule.TryGetValue(definition.Id, out (DateTimeOffset DueAt, int Failures) schedule)
+            ? schedule.DueAt
+            : now;
     }
 
     private void SetNextAttempt(ManagedDataDefinitionDto definition, bool success, bool backlog = false)

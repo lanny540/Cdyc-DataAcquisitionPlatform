@@ -140,10 +140,10 @@ public sealed class DeterministicEnergyMetricService(
             // 「该班组此刻是否在岗」，与选择方式无关——用户切回在岗班组
             // 不应看到"非在岗"（此前手动指定一律返回 manual，正是这个 bug）。
             resolution = IsTeamOnDuty(
-                    current.TeamCode,
-                    today,
-                    timeProvider.GetLocalNow().TimeOfDay,
-                    scheduleRows)
+                current.TeamCode,
+                today,
+                timeProvider.GetLocalNow().TimeOfDay,
+                scheduleRows)
                 ? "on-duty"
                 : "manual";
         }

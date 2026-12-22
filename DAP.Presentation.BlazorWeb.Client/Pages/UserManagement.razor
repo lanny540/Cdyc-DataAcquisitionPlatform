@@ -7,7 +7,8 @@
     {
         @* —— 整页编辑视图：账号新建/编辑，与采集服务器页一致，替代原抽屉弹窗 —— *@
         <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="3">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                      Spacing="3">
                 <MudStack Spacing="1">
                     <MudText Typo="Typo.h4">@(_isCreating ? "新建用户" : $"编辑 {_editorUserName}")</MudText>
                     <MudText Typo="Typo.body1">
@@ -31,25 +32,30 @@
                 <MudText Typo="Typo.h6">账号信息</MudText>
                 <MudGrid Spacing="2">
                     <MudItem xs="12" md="6">
-                        <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string" Label="登录账号" @bind-Value="_editorUserName" Immediate="true"
+                        <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string" Label="登录账号"
+                                      @bind-Value="_editorUserName" Immediate="true"
                                       Disabled="@(!_isCreating)" Counter="32" MaxLength="32"
                                       HelperText="3–32 位小写字母、数字、点、下划线或连字符"/>
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string" Label="姓名" @bind-Value="_editorDisplayName" Immediate="true"
+                        <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string" Label="姓名"
+                                      @bind-Value="_editorDisplayName" Immediate="true"
                                       Counter="64" MaxLength="64"/>
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string" Label="邮箱（可空）" @bind-Value="_editorEmail" Immediate="true"
+                        <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string" Label="邮箱（可空）"
+                                      @bind-Value="_editorEmail" Immediate="true"
                                       Counter="128" MaxLength="128"/>
                     </MudItem>
                     <MudItem xs="12" md="6">
                         @if (_isSuperAdmin && !_editingSuperAdmin)
                         {
-                            <MudSelect Margin="Margin.Dense" Variant="Variant.Outlined" T="Guid?" Label="所属部门" @bind-Value="_editorDepartmentId" Clearable="true">
+                            <MudSelect Margin="Margin.Dense" Variant="Variant.Outlined" T="Guid?" Label="所属部门"
+                                       @bind-Value="_editorDepartmentId" Clearable="true">
                                 @foreach (AdminDepartmentDto department in _departments)
                                 {
-                                    <MudSelectItem T="Guid?" Value="@((Guid?)department.Id)">@department.Name</MudSelectItem>
+                                    <MudSelectItem T="Guid?"
+                                                   Value="@((Guid?)department.Id)">@department.Name</MudSelectItem>
                                 }
                             </MudSelect>
                         }
@@ -62,7 +68,8 @@
                         }
                     </MudItem>
                 </MudGrid>
-                <MudSelect Margin="Margin.Dense" Variant="Variant.Outlined" T="Guid" Label="角色" @bind-SelectedValues="_editorRoleIds" MultiSelection="true">
+                <MudSelect Margin="Margin.Dense" Variant="Variant.Outlined" T="Guid" Label="角色"
+                           @bind-SelectedValues="_editorRoleIds" MultiSelection="true">
                     @foreach (AdminRoleDto role in _roles)
                     {
                         <MudSelectItem T="Guid" Value="@role.Id">
@@ -72,7 +79,8 @@
                 </MudSelect>
                 @if (_isCreating)
                 {
-                    <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string" Label="初始密码" @bind-Value="_editorPassword" Immediate="true"
+                    <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string" Label="初始密码"
+                                  @bind-Value="_editorPassword" Immediate="true"
                                   InputType="InputType.Password"
                                   HelperText="至少 8 位，需同时包含字母与数字；首次登录强制修改"/>
                 }
@@ -83,7 +91,8 @@
             </MudStack>
         </MudPaper>
 
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-success pa-4" Elevation="0">
+        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-success pa-4"
+                  Elevation="0">
             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
                       Wrap="Wrap.Wrap" Spacing="2">
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
@@ -103,7 +112,8 @@
     {
         @* —— 整页视图：重置密码，重置后强制改密、原密码立即失效 —— *@
         <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="3">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                      Spacing="3">
                 <MudStack Spacing="1">
                     <MudText Typo="Typo.h4">重置 @_resetUserName 的密码</MudText>
                     <MudText Typo="Typo.body1">重置后原密码立即失效，该账号下次登录必须先修改密码。</MudText>
@@ -120,20 +130,25 @@
             <MudAlert Severity="@_messageSeverity" Dense="true" Variant="Variant.Outlined">@_message</MudAlert>
         }
 
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-warning pa-4" Elevation="0">
+        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-warning pa-4"
+                  Elevation="0">
             <MudStack Spacing="2">
                 <MudText Typo="Typo.h6">新密码</MudText>
-                <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string" Label="新密码" @bind-Value="_resetPassword" Immediate="true"
+                <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string" Label="新密码"
+                              @bind-Value="_resetPassword" Immediate="true"
                               InputType="InputType.Password" HelperText="至少 8 位，需同时包含字母与数字"/>
             </MudStack>
         </MudPaper>
 
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-success pa-4" Elevation="0">
+        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-success pa-4"
+                  Elevation="0">
             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
                       Wrap="Wrap.Wrap" Spacing="2">
                 <MudText Typo="Typo.body2" Color="Color.Secondary">请将新密码当面或通过安全渠道告知本人。</MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Justify="Justify.FlexEnd">
-                    <MudButton Color="Color.Secondary" Variant="Variant.Text" OnClick="@(() => _isResetOpen = false)">取消</MudButton>
+                    <MudButton Color="Color.Secondary" Variant="Variant.Text" OnClick="@(() => _isResetOpen = false)">
+                        取消
+                    </MudButton>
                     <MudButton Variant="Variant.Filled" Color="Color.Warning" Disabled="_isSaving"
                                OnClick="ResetPasswordAsync">
                         确认重置
@@ -146,7 +161,8 @@
     {
         @* —— 整页视图：移交超管；移交后当前会话退出，需用接任账号登录 —— *@
         <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="3">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                      Spacing="3">
                 <MudStack Spacing="1">
                     <MudText Typo="Typo.h4">移交超级管理员</MudText>
                     <MudText Typo="Typo.body1">
@@ -166,10 +182,12 @@
             <MudAlert Severity="@_messageSeverity" Dense="true" Variant="Variant.Outlined">@_message</MudAlert>
         }
 
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-warning pa-4" Elevation="0">
+        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-warning pa-4"
+                  Elevation="0">
             <MudStack Spacing="2">
                 <MudText Typo="Typo.h6">接任账号</MudText>
-                <MudSelect Margin="Margin.Dense" Variant="Variant.Outlined" T="Guid" Label="接任账号" @bind-Value="_handoverUserId">
+                <MudSelect Margin="Margin.Dense" Variant="Variant.Outlined" T="Guid" Label="接任账号"
+                           @bind-Value="_handoverUserId">
                     @foreach (AdminUserDto user in HandoverCandidates)
                     {
                         <MudSelectItem T="Guid" Value="@user.Id">
@@ -180,12 +198,15 @@
             </MudStack>
         </MudPaper>
 
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-success pa-4" Elevation="0">
+        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-success pa-4"
+                  Elevation="0">
             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
                       Wrap="Wrap.Wrap" Spacing="2">
                 <MudText Typo="Typo.body2" Color="Color.Secondary">移交操作不可撤销，请确认接任账号选择正确。</MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Justify="Justify.FlexEnd">
-                    <MudButton Color="Color.Secondary" Variant="Variant.Text" OnClick="@(() => _isHandoverOpen = false)">取消</MudButton>
+                    <MudButton Color="Color.Secondary" Variant="Variant.Text"
+                               OnClick="@(() => _isHandoverOpen = false)">取消
+                    </MudButton>
                     <MudButton Variant="Variant.Filled" Color="Color.Error" Disabled="_isSaving"
                                OnClick="HandoverAsync">
                         确认移交
@@ -196,226 +217,232 @@
     }
     else
     {
-    <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
-        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
-                  Spacing="3">
-            <MudStack Spacing="1">
-                <MudText Typo="Typo.h4" GutterBottom="true">用户与角色</MudText>
-                <MudText Typo="Typo.body1">
-                    账号必须是员工个人，不得为班组设共享账号。角色决定页面等级与可执行的操作，
-                    变更在用户下一次登录时生效。
-                </MudText>
-            </MudStack>
-            <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd"
-                           OnClick="OpenCreateEditor">
-                    新建用户
-                </MudButton>
-                <MudButton Variant="Variant.Outlined" Color="Color.Success" Disabled="@(_selected.Count == 0)"
-                           OnClick="@(() => SetSelectedEnabledAsync(true))">
-                    批量启用
-                </MudButton>
-                <MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="@(_selected.Count == 0)"
-                           OnClick="@(() => SetSelectedEnabledAsync(false))">
-                    批量停用
-                </MudButton>
-                @if (_isSuperAdmin)
-                {
-                    <MudButton Variant="Variant.Text" Color="Color.Error"
-                               StartIcon="@Icons.Material.Filled.SwapHoriz" OnClick="OpenHandover">
-                        移交超管
+        <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                      Spacing="3">
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.h4" GutterBottom="true">用户与角色</MudText>
+                    <MudText Typo="Typo.body1">
+                        账号必须是员工个人，不得为班组设共享账号。角色决定页面等级与可执行的操作，
+                        变更在用户下一次登录时生效。
+                    </MudText>
+                </MudStack>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.PersonAdd"
+                               OnClick="OpenCreateEditor">
+                        新建用户
                     </MudButton>
-                }
+                    <MudButton Variant="Variant.Outlined" Color="Color.Success" Disabled="@(_selected.Count == 0)"
+                               OnClick="@(() => SetSelectedEnabledAsync(true))">
+                        批量启用
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="@(_selected.Count == 0)"
+                               OnClick="@(() => SetSelectedEnabledAsync(false))">
+                        批量停用
+                    </MudButton>
+                    @if (_isSuperAdmin)
+                    {
+                        <MudButton Variant="Variant.Text" Color="Color.Error"
+                                   StartIcon="@Icons.Material.Filled.SwapHoriz" OnClick="OpenHandover">
+                            移交超管
+                        </MudButton>
+                    }
+                </MudStack>
             </MudStack>
-        </MudStack>
-    </MudPaper>
+        </MudPaper>
 
-    @if (!string.IsNullOrWhiteSpace(_message))
-    {
-        <MudAlert Severity="@_messageSeverity" Dense="true" Variant="Variant.Outlined">@_message</MudAlert>
-    }
-
-    <MudPaper Class="platform-section-card--tinted platform-accent-info pa-4" Elevation="0">
-        <MudStack Row="true" AlignItems="AlignItems.End" Spacing="2" Wrap="Wrap.Wrap" Class="mb-2">
-            <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Label="搜索账号或姓名" @bind-Value="_keyword" Immediate="true"
-                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
-                          Class="platform-filter-field"/>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => LoadAsync())">查询</MudButton>
-            <MudButton Color="Color.Secondary" Variant="Variant.Text" OnClick="ClearFilters">清空筛选</MudButton>
-        </MudStack>
-
-        @if (_isLoading)
+        @if (!string.IsNullOrWhiteSpace(_message))
         {
-            <MudProgressLinear Indeterminate="true" Color="Color.Info"/>
-            <MudText Typo="Typo.body2" Class="mt-2" Align="Align.Center">正在加载账号…</MudText>
+            <MudAlert Severity="@_messageSeverity" Dense="true" Variant="Variant.Outlined">@_message</MudAlert>
         }
-        else if (_users.Count == 0)
-        {
-            <div class="platform-empty-state">
+
+        <MudPaper Class="platform-section-card--tinted platform-accent-info pa-4" Elevation="0">
+            <MudStack Row="true" AlignItems="AlignItems.End" Spacing="2" Wrap="Wrap.Wrap" Class="mb-2">
+                <MudTextField Variant="Variant.Outlined" Margin="Margin.Dense" T="string" Label="搜索账号或姓名"
+                              @bind-Value="_keyword" Immediate="true"
+                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                              Class="platform-filter-field"/>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => LoadAsync())">查询
+                </MudButton>
+                <MudButton Color="Color.Secondary" Variant="Variant.Text" OnClick="ClearFilters">清空筛选</MudButton>
+            </MudStack>
+
+            @if (_isLoading)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Info"/>
+                <MudText Typo="Typo.body2" Class="mt-2" Align="Align.Center">正在加载账号…</MudText>
+            }
+            else if (_users.Count == 0)
+            {
+                <div class="platform-empty-state">
                 <span class="platform-empty-icon">
                     <MudIcon Icon="@Icons.Material.Filled.ManageAccounts" Size="Size.Large"/>
                 </span>
-                <MudText Typo="Typo.subtitle2">没有匹配的账号</MudText>
-                <MudText Typo="Typo.body2" Class="platform-empty-hint">
-                    调整筛选条件，或新建账号后由本人首次登录时修改初始密码。
-                </MudText>
-            </div>
-        }
-        else
-        {
-            <MudTable Items="@_users" Hover="true" Dense="true" Class="platform-data-table"
-                      MultiSelection="true" @bind-SelectedItems="_selected" Breakpoint="Breakpoint.Sm">
-                <HeaderContent>
-                    <MudTh>账号</MudTh>
-                    <MudTh>姓名</MudTh>
-                    <MudTh>部门</MudTh>
-                    <MudTh>角色</MudTh>
-                    <MudTh>状态</MudTh>
-                    <MudTh>最近登录</MudTh>
-                    <MudTh Style="text-align: right;">操作</MudTh>
-                </HeaderContent>
-                <RowTemplate>
-                    <MudTd DataLabel="账号">
-                        <MudStack Spacing="0">
-                            <span>@context.UserName</span>
-                            @if (context.IsSuperAdmin)
-                            {
-                                <span class="platform-config-hint">超级管理员 · 不可停用</span>
-                            }
-                        </MudStack>
-                    </MudTd>
-                    <MudTd DataLabel="姓名">@context.DisplayName</MudTd>
-                    <MudTd DataLabel="部门">@(context.DepartmentName ?? "未归属")</MudTd>
-                    <MudTd DataLabel="角色">
-                        @(context.Roles.Count == 0 ? "未分配" : string.Join("、", context.Roles.Select(role => role.Name)))
-                    </MudTd>
-                    <MudTd DataLabel="状态">
-                        <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
-                                     Color="@(context.IsEnabled ? Color.Success : Color.Error)">
-                                @(context.IsEnabled ? "启用" : "停用")
-                            </MudChip>
-                            @* 停用来源必须看得见：手工停用的账号不会被目录同步自动恢复，
-                               管理员排查「为什么同步后他还是停用」时需要这个线索。 *@
-                            @if (!context.IsEnabled && !string.IsNullOrWhiteSpace(context.DisabledSource))
-                            {
-                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
-                                         Color="Color.Default">
-                                    @(context.DisabledSource == "manual" ? "手工停用" : "目录停用")
-                                </MudChip>
-                            }
-                            @if (context.MustChangePassword)
-                            {
-                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning">
-                                    待改密
-                                </MudChip>
-                            }
-                            @if (context.IsLockedOut)
-                            {
-                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning">
-                                    已锁定
-                                </MudChip>
-                            }
-                        </MudStack>
-                    </MudTd>
-                    <MudTd DataLabel="最近登录">
-                        @(context.LastLoginAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "从未登录")
-                    </MudTd>
-                    <MudTd Style="text-align: right;">
-                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
-                                   OnClick="@(() => OpenEditUser(context))">
-                            编辑
-                        </MudButton>
-                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
-                                   OnClick="@(() => OpenResetPassword(context))">
-                            重置密码
-                        </MudButton>
-                    </MudTd>
-                </RowTemplate>
-            </MudTable>
-        }
-    </MudPaper>
-
-    @* 目录同步：只有超级管理员看得到。部门里的普通管理员不需要知道目录里还有哪些人。 *@
-    @if (_isSuperAdmin && _directoryStatus is { } directory)
-    {
-        <MudPaper Class="platform-section-card--tinted platform-accent-secondary pa-4" Elevation="0">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
-                      Wrap="Wrap.Wrap" Spacing="2">
-                <MudStack Spacing="1">
-                    <MudText Typo="Typo.h6">目录同步</MudText>
-                    <MudText Typo="Typo.body2">
-                        @(directory.Enabled
-                            ? "账号与部门来自目录。同步只更新姓名、邮箱、部门与启停，不会覆盖手工分配的角色。"
-                            : "目录认证未启用（Auth:Ldap:Enabled），当前只有本地账号可登录。")
+                    <MudText Typo="Typo.subtitle2">没有匹配的账号</MudText>
+                    <MudText Typo="Typo.body2" Class="platform-empty-hint">
+                        调整筛选条件，或新建账号后由本人首次登录时修改初始密码。
                     </MudText>
-                </MudStack>
-                <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
-                           StartIcon="@Icons.Material.Filled.Sync"
-                           Disabled="@(!directory.Enabled || _isSyncing)"
-                           OnClick="RunDirectorySyncAsync">
-                    @(_isSyncing ? "同步中…" : "立即同步")
-                </MudButton>
-            </MudStack>
-
-            @if (directory.Enabled)
-            {
-                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="mt-2">
-                    <MudText Typo="Typo.body2">
-                        最近同步：@(directory.LastSyncedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "从未同步")
-                    </MudText>
-                    @if (!string.IsNullOrWhiteSpace(directory.LastSummary))
-                    {
-                        <MudText Typo="Typo.body2" Class="platform-config-hint">@directory.LastSummary</MudText>
-                    }
-                </MudStack>
+                </div>
             }
-
-            @if (!string.IsNullOrWhiteSpace(_directoryMessage))
+            else
             {
-                <MudAlert Severity="@_directorySeverity" Dense="true" Variant="Variant.Outlined" Class="mt-2">
-                    @_directoryMessage
-                </MudAlert>
-            }
-
-            @if (directory.Issues.Count > 0)
-            {
-                <MudText Typo="Typo.subtitle2" Class="mt-3">待处理（@directory.Issues.Count）</MudText>
-                <MudTable Items="@directory.Issues" Dense="true" Hover="true" Class="platform-data-table mt-2"
-                          Breakpoint="Breakpoint.Sm">
+                <MudTable Items="@_users" Hover="true" Dense="true" Class="platform-data-table"
+                          MultiSelection="true" @bind-SelectedItems="_selected" Breakpoint="Breakpoint.Sm">
                     <HeaderContent>
-                        <MudTh>问题</MudTh>
-                        <MudTh>目录中的值</MudTh>
-                        <MudTh>样例账号</MudTh>
-                        <MudTh>出现次数</MudTh>
-                        <MudTh>最近出现</MudTh>
+                        <MudTh>账号</MudTh>
+                        <MudTh>姓名</MudTh>
+                        <MudTh>部门</MudTh>
+                        <MudTh>角色</MudTh>
+                        <MudTh>状态</MudTh>
+                        <MudTh>最近登录</MudTh>
                         <MudTh Style="text-align: right;">操作</MudTh>
                     </HeaderContent>
                     <RowTemplate>
-                        <MudTd DataLabel="问题">
+                        <MudTd DataLabel="账号">
                             <MudStack Spacing="0">
-                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning">
-                                    @DescribeIssue(context.IssueType, context.ExternalCode)
-                                </MudChip>
-                                <span class="platform-config-hint">@DescribeIssueHint(context.IssueType)</span>
+                                <span>@context.UserName</span>
+                                @if (context.IsSuperAdmin)
+                                {
+                                    <span class="platform-config-hint">超级管理员 · 不可停用</span>
+                                }
                             </MudStack>
                         </MudTd>
-                        <MudTd DataLabel="目录中的值">@context.ExternalCode</MudTd>
-                        <MudTd DataLabel="样例账号">@(context.SampleUserName ?? "—")</MudTd>
-                        <MudTd DataLabel="出现次数">@context.Occurrences</MudTd>
-                        <MudTd
-                            DataLabel="最近出现">@context.LastSeenAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</MudTd>
+                        <MudTd DataLabel="姓名">@context.DisplayName</MudTd>
+                        <MudTd DataLabel="部门">@(context.DepartmentName ?? "未归属")</MudTd>
+                        <MudTd DataLabel="角色">
+                            @(context.Roles.Count == 0 ? "未分配" : string.Join("、", context.Roles.Select(role => role.Name)))
+                        </MudTd>
+                        <MudTd DataLabel="状态">
+                            <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                         Color="@(context.IsEnabled ? Color.Success : Color.Error)">
+                                    @(context.IsEnabled ? "启用" : "停用")
+                                </MudChip>
+                                @* 停用来源必须看得见：手工停用的账号不会被目录同步自动恢复，
+                               管理员排查「为什么同步后他还是停用」时需要这个线索。 *@
+                                @if (!context.IsEnabled && !string.IsNullOrWhiteSpace(context.DisabledSource))
+                                {
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                             Color="Color.Default">
+                                        @(context.DisabledSource == "manual" ? "手工停用" : "目录停用")
+                                    </MudChip>
+                                }
+                                @if (context.MustChangePassword)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                             Color="Color.Warning">
+                                        待改密
+                                    </MudChip>
+                                }
+                                @if (context.IsLockedOut)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                             Color="Color.Warning">
+                                        已锁定
+                                    </MudChip>
+                                }
+                            </MudStack>
+                        </MudTd>
+                        <MudTd DataLabel="最近登录">
+                            @(context.LastLoginAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "从未登录")
+                        </MudTd>
                         <MudTd Style="text-align: right;">
                             <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
-                                       OnClick="@(() => ResolveDirectoryIssueAsync(context.Id))">
-                                已处理
+                                       OnClick="@(() => OpenEditUser(context))">
+                                编辑
+                            </MudButton>
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
+                                       OnClick="@(() => OpenResetPassword(context))">
+                                重置密码
                             </MudButton>
                         </MudTd>
                     </RowTemplate>
                 </MudTable>
             }
         </MudPaper>
-    }
+
+        @* 目录同步：只有超级管理员看得到。部门里的普通管理员不需要知道目录里还有哪些人。 *@
+        @if (_isSuperAdmin && _directoryStatus is { } directory)
+        {
+            <MudPaper Class="platform-section-card--tinted platform-accent-secondary pa-4" Elevation="0">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
+                          Wrap="Wrap.Wrap" Spacing="2">
+                    <MudStack Spacing="1">
+                        <MudText Typo="Typo.h6">目录同步</MudText>
+                        <MudText Typo="Typo.body2">
+                            @(directory.Enabled
+                                ? "账号与部门来自目录。同步只更新姓名、邮箱、部门与启停，不会覆盖手工分配的角色。"
+                                : "目录认证未启用（Auth:Ldap:Enabled），当前只有本地账号可登录。")
+                        </MudText>
+                    </MudStack>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
+                               StartIcon="@Icons.Material.Filled.Sync"
+                               Disabled="@(!directory.Enabled || _isSyncing)"
+                               OnClick="RunDirectorySyncAsync">
+                        @(_isSyncing ? "同步中…" : "立即同步")
+                    </MudButton>
+                </MudStack>
+
+                @if (directory.Enabled)
+                {
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="mt-2">
+                        <MudText Typo="Typo.body2">
+                            最近同步：@(directory.LastSyncedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "从未同步")
+                        </MudText>
+                        @if (!string.IsNullOrWhiteSpace(directory.LastSummary))
+                        {
+                            <MudText Typo="Typo.body2" Class="platform-config-hint">@directory.LastSummary</MudText>
+                        }
+                    </MudStack>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(_directoryMessage))
+                {
+                    <MudAlert Severity="@_directorySeverity" Dense="true" Variant="Variant.Outlined" Class="mt-2">
+                        @_directoryMessage
+                    </MudAlert>
+                }
+
+                @if (directory.Issues.Count > 0)
+                {
+                    <MudText Typo="Typo.subtitle2" Class="mt-3">待处理（@directory.Issues.Count）</MudText>
+                    <MudTable Items="@directory.Issues" Dense="true" Hover="true" Class="platform-data-table mt-2"
+                              Breakpoint="Breakpoint.Sm">
+                        <HeaderContent>
+                            <MudTh>问题</MudTh>
+                            <MudTh>目录中的值</MudTh>
+                            <MudTh>样例账号</MudTh>
+                            <MudTh>出现次数</MudTh>
+                            <MudTh>最近出现</MudTh>
+                            <MudTh Style="text-align: right;">操作</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd DataLabel="问题">
+                                <MudStack Spacing="0">
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                             Color="Color.Warning">
+                                        @DescribeIssue(context.IssueType, context.ExternalCode)
+                                    </MudChip>
+                                    <span class="platform-config-hint">@DescribeIssueHint(context.IssueType)</span>
+                                </MudStack>
+                            </MudTd>
+                            <MudTd DataLabel="目录中的值">@context.ExternalCode</MudTd>
+                            <MudTd DataLabel="样例账号">@(context.SampleUserName ?? "—")</MudTd>
+                            <MudTd DataLabel="出现次数">@context.Occurrences</MudTd>
+                            <MudTd
+                                DataLabel="最近出现">@context.LastSeenAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</MudTd>
+                            <MudTd Style="text-align: right;">
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                           OnClick="@(() => ResolveDirectoryIssueAsync(context.Id))">
+                                    已处理
+                                </MudButton>
+                            </MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
+            </MudPaper>
+        }
     }
 </MudStack>
 

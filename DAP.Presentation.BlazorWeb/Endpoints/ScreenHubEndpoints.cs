@@ -39,14 +39,14 @@ public static class ScreenHubEndpoints
         adminGroup.MapPost(
                 "/",
                 async (ScreenHubCardUpsertRequest request, ScreenHubAdminService service,
-                    CancellationToken cancellationToken) =>
+                        CancellationToken cancellationToken) =>
                     EndpointResults.FromOperation(await service.CreateCardAsync(request, cancellationToken)))
             .WithName("CreateScreenHubCard");
 
         adminGroup.MapPut(
                 "/{cardId:guid}",
                 async (Guid cardId, ScreenHubCardUpsertRequest request, ScreenHubAdminService service,
-                    CancellationToken cancellationToken) =>
+                        CancellationToken cancellationToken) =>
                     EndpointResults.FromOperation(
                         await service.UpdateCardAsync(cardId, request, cancellationToken)))
             .WithName("UpdateScreenHubCard");
@@ -54,7 +54,7 @@ public static class ScreenHubEndpoints
         adminGroup.MapPut(
                 "/{cardId:guid}/move",
                 async (Guid cardId, ScreenHubCardMoveRequest request, ScreenHubAdminService service,
-                    CancellationToken cancellationToken) =>
+                        CancellationToken cancellationToken) =>
                     EndpointResults.FromOperation(
                         await service.MoveCardAsync(cardId, request.Direction, cancellationToken)))
             .WithName("MoveScreenHubCard");

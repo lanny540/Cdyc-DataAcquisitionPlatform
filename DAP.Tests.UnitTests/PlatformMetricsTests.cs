@@ -112,7 +112,8 @@ public class PlatformMetricsTests
         string text = PlatformMetrics.RenderPrometheusText();
 
         string line = text.Split('\n')
-            .Single(line => line.StartsWith("platform_collection_raw_samples_inserted_total ", StringComparison.Ordinal));
+            .Single(line =>
+                line.StartsWith("platform_collection_raw_samples_inserted_total ", StringComparison.Ordinal));
         Assert.True(long.TryParse(line[(line.LastIndexOf(' ') + 1)..], out long total));
         Assert.True(total >= 35);
     }

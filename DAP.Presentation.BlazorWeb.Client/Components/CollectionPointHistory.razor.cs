@@ -8,7 +8,7 @@ public partial class CollectionPointHistory
     private static readonly TimeSpan SiteOffset = TimeSpan.FromHours(8);
 
     [Inject] private IPlatformApiClient Api { get; set; } = null!;
-    [Parameter, EditorRequired] public CollectionDataRecordDto Point { get; set; } = null!;
+    [Parameter] [EditorRequired] public CollectionDataRecordDto Point { get; set; } = null!;
     [Parameter] public string? DomainCode { get; set; }
     [Parameter] public EventCallback Close { get; set; }
 
@@ -44,8 +44,10 @@ public partial class CollectionPointHistory
             DomainCode: DomainCode));
     }
 
-    private Task ChangePageAsync(int page) =>
-        _query is { } query ? LoadAsync(query with { Page = page }) : Task.CompletedTask;
+    private Task ChangePageAsync(int page)
+    {
+        return _query is { } query ? LoadAsync(query with { Page = page }) : Task.CompletedTask;
+    }
 
     private async Task LoadAsync(CollectionHistoryQuery query)
     {
@@ -70,9 +72,13 @@ public partial class CollectionPointHistory
         }
     }
 
-    private static string FormatTime(DateTimeOffset time) =>
-        time.ToOffset(SiteOffset).ToString("yyyy-MM-dd HH:mm:ss");
+    private static string FormatTime(DateTimeOffset time)
+    {
+        return time.ToOffset(SiteOffset).ToString("yyyy-MM-dd HH:mm:ss");
+    }
 
-    private static DateTimeOffset AtSiteMidnight(DateTime date) =>
-        new(DateTime.SpecifyKind(date.Date, DateTimeKind.Unspecified), SiteOffset);
+    private static DateTimeOffset AtSiteMidnight(DateTime date)
+    {
+        return new DateTimeOffset(DateTime.SpecifyKind(date.Date, DateTimeKind.Unspecified), SiteOffset);
+    }
 }

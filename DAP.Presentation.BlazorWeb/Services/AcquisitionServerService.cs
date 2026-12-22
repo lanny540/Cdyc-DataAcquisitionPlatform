@@ -196,11 +196,13 @@ public sealed class AcquisitionServerService(
         {
             if (serverType == AcquisitionServerCatalog.Historian)
             {
-                var previous = AcquisitionServerCatalog.MergeWithDefaults(serverType,
+                Dictionary<string, string> previous = AcquisitionServerCatalog.MergeWithDefaults(serverType,
                     ParseConfiguration(existing.ConfigurationJson));
                 resetHistorianProgress = existing.Address != address || existing.AcquisitionType != serverType ||
-                    previous.GetValueOrDefault("rawDataPathPrefix") != configuration.GetValueOrDefault("rawDataPathPrefix") ||
-                    previous.GetValueOrDefault("useMockResponses") != configuration.GetValueOrDefault("useMockResponses");
+                                         previous.GetValueOrDefault("rawDataPathPrefix") !=
+                                         configuration.GetValueOrDefault("rawDataPathPrefix") ||
+                                         previous.GetValueOrDefault("useMockResponses") !=
+                                         configuration.GetValueOrDefault("useMockResponses");
             }
 
             existing.DisplayName = displayName;

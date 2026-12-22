@@ -13,7 +13,8 @@
     {
         @* —— 列表视图 —— *@
         <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="3">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                      Spacing="3">
                 <MudStack Spacing="1">
                     @* 与左侧菜单同名：菜单「点位数据管理」，页面原标题是「后台数据管理」。 *@
                     <MudText Typo="Typo.h4">点位数据管理</MudText>
@@ -33,7 +34,8 @@
                 </MudStack>
 
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
-                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Refresh"
+                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
+                               StartIcon="@Icons.Material.Filled.Refresh"
                                OnClick="LoadAsync">
                         刷新列表
                     </MudButton>
@@ -76,7 +78,8 @@
             </DialogContent>
             <DialogActions>
                 <MudStack Row="true" Spacing="2" Justify="Justify.FlexEnd" Class="w-100">
-                    <MudButton Variant="Variant.Text" Color="Color.Secondary" OnClick="CancelDelete" Disabled="_isDeleting">
+                    <MudButton Variant="Variant.Text" Color="Color.Secondary" OnClick="CancelDelete"
+                               Disabled="_isDeleting">
                         取消
                     </MudButton>
                     <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="ConfirmDeleteAsync"
@@ -132,7 +135,8 @@
         <MudPaper
             Class="platform-section-card platform-section-card--tinted platform-accent-secondary managed-data-table-card"
             Elevation="0">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="2"
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                      Spacing="2"
                       Class="pa-4">
                 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
                     <span class="platform-section-icon">
@@ -173,7 +177,8 @@
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd DataLabel="编码">
-                        <MudText Typo="Typo.body1" Class="platform-table-primary platform-inline-code managed-data-code">
+                        <MudText Typo="Typo.body1"
+                                 Class="platform-table-primary platform-inline-code managed-data-code">
                             @context.Code
                         </MudText>
                     </MudTd>
@@ -186,7 +191,8 @@
                         </MudStack>
                     </MudTd>
                     <MudTd DataLabel="采集方式">
-                        <MudChip T="string" Variant="Variant.Outlined" Color="@GetTypeChipColor(context.AcquisitionType)"
+                        <MudChip T="string" Variant="Variant.Outlined"
+                                 Color="@GetTypeChipColor(context.AcquisitionType)"
                                  Size="Size.Small" Class="managed-data-chip">
                             @context.AcquisitionType
                         </MudChip>
@@ -290,7 +296,8 @@
             </MudTable>
         </MudPaper>
 
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-secondary pa-4" Elevation="0">
+        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-secondary pa-4"
+                  Elevation="0">
             <MudStack Spacing="3">
                 <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap">
                     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
@@ -352,7 +359,8 @@
                                 Class="platform-stat-card platform-stat-card--tinted platform-accent-success managed-data-result-metric pa-4"
                                 Elevation="0">
                                 <MudText Typo="Typo.caption">解析值</MudText>
-                                <MudText Typo="Typo.h6">@(_lastExecutionResult.ParsedValue?.ToString() ?? "--")</MudText>
+                                <MudText
+                                    Typo="Typo.h6">@(_lastExecutionResult.ParsedValue?.ToString() ?? "--")</MudText>
                                 <MudText Typo="Typo.body2" Color="Color.Secondary">@_lastExecutionResult.Unit</MudText>
                             </MudPaper>
                         </MudItem>

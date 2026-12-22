@@ -13,10 +13,10 @@ public class OfflinePointAlertRuleTests
     public void 启用且超阈值无成功通信判为离线()
     {
         Assert.True(OfflinePointAlertRule.IsOffline(
-            isEnabled: true,
-            lastSuccessfulCommunicationAt: Now.AddMinutes(-16),
-            now: Now,
-            offlineMinutes: 15));
+            true,
+            Now.AddMinutes(-16),
+            Now,
+            15));
     }
 
     [Fact]
@@ -24,30 +24,30 @@ public class OfflinePointAlertRuleTests
     {
         // 「超过 15 分钟」才是离线：等于 15 分钟不算——边界不重叠，避免临界抖动。
         Assert.False(OfflinePointAlertRule.IsOffline(
-            isEnabled: true,
-            lastSuccessfulCommunicationAt: Now.AddMinutes(-15),
-            now: Now,
-            offlineMinutes: 15));
+            true,
+            Now.AddMinutes(-15),
+            Now,
+            15));
     }
 
     [Fact]
     public void 阈值内成功通信不告警()
     {
         Assert.False(OfflinePointAlertRule.IsOffline(
-            isEnabled: true,
-            lastSuccessfulCommunicationAt: Now.AddMinutes(-10),
-            now: Now,
-            offlineMinutes: 15));
+            true,
+            Now.AddMinutes(-10),
+            Now,
+            15));
     }
 
     [Fact]
     public void 停用点位不告警()
     {
         Assert.False(OfflinePointAlertRule.IsOffline(
-            isEnabled: false,
-            lastSuccessfulCommunicationAt: Now.AddHours(-3),
-            now: Now,
-            offlineMinutes: 15));
+            false,
+            Now.AddHours(-3),
+            Now,
+            15));
     }
 
     [Fact]
@@ -55,10 +55,10 @@ public class OfflinePointAlertRuleTests
     {
         // 新建点位还没跑第一轮采集：立即告警只会制造噪音。
         Assert.False(OfflinePointAlertRule.IsOffline(
-            isEnabled: true,
-            lastSuccessfulCommunicationAt: null,
-            now: Now,
-            offlineMinutes: 15));
+            true,
+            null,
+            Now,
+            15));
     }
 
     [Fact]
@@ -66,10 +66,10 @@ public class OfflinePointAlertRuleTests
     {
         // 传 0/负数按 1 分钟计：防止配置失误让所有点位永远离线。
         Assert.True(OfflinePointAlertRule.IsOffline(
-            isEnabled: true,
-            lastSuccessfulCommunicationAt: Now.AddMinutes(-2),
-            now: Now,
-            offlineMinutes: 0));
+            true,
+            Now.AddMinutes(-2),
+            Now,
+            0));
     }
 }
 

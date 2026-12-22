@@ -101,7 +101,8 @@ public static class AcquisitionServerCatalog
                     Group: "认证"),
                 new AcquisitionServerFieldDescriptor("oauthUsername", "OAuth 用户名", AcquisitionServerFieldTypes.Text,
                     false,
-                    HelperText: "password 授权的用户名（Proficy Authentication 用户，GE 默认格式 <主机名>.admin）。填 client_credentials 场景可留空。",
+                    HelperText:
+                    "password 授权的用户名（Proficy Authentication 用户，GE 默认格式 <主机名>.admin）。填 client_credentials 场景可留空。",
                     Group: "认证"),
                 new AcquisitionServerFieldDescriptor("oauthPassword", "OAuth 密码", AcquisitionServerFieldTypes.Password,
                     false,

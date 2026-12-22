@@ -42,7 +42,13 @@ public sealed class AuditedDataAcquisitionService(
             request.Name,
             _ => inner.UpsertCollectionPointAsync(request, cancellationToken),
             detailFactory: result => new
-                { result.Id, result.Name, result.IsEnabled, result.OwnerDomainId, result.SharedDomainIds },
+            {
+                result.Id,
+                result.Name,
+                result.IsEnabled,
+                result.OwnerDomainId,
+                result.SharedDomainIds
+            },
             cancellationToken: cancellationToken,
             callerUserContext: callerUserContext);
     }
@@ -127,8 +133,10 @@ public sealed class AuditedDataAcquisitionService(
     }
 
     public Task<(CollectionDataRecordDto Latest, int Inserted)> IngestManagedSamplesAsync(
-        Guid definitionId, IReadOnlyList<IngestCollectionDataRequest> samples, CancellationToken cancellationToken) =>
-        inner.IngestManagedSamplesAsync(definitionId, samples, cancellationToken);
+        Guid definitionId, IReadOnlyList<IngestCollectionDataRequest> samples, CancellationToken cancellationToken)
+    {
+        return inner.IngestManagedSamplesAsync(definitionId, samples, cancellationToken);
+    }
 
     /// <inheritdoc />
     public Task<SyncCollectionPointsResponse> SyncLocalCollectionPointsAsync(

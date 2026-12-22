@@ -29,7 +29,8 @@ public sealed class HistorianCollectionTests
         ManagedDataExecutionResultDto first = await RunAsync(database, id, new HistorianStub(SampleJson));
         using (DataAcquisitionPlatformDbContext rename = database.CreateContext())
         {
-            await rename.CollectionPoints.ExecuteUpdateAsync(setters => setters.SetProperty(point => point.Code, "RENAMED"));
+            await rename.CollectionPoints.ExecuteUpdateAsync(setters =>
+                setters.SetProperty(point => point.Code, "RENAMED"));
         }
 
         ManagedDataExecutionResultDto repeat = await RunAsync(database, id,
@@ -57,7 +58,7 @@ public sealed class HistorianCollectionTests
     public async Task Collect_DoesNotFallBackToAnotherHistorian(bool hasDisabledBinding)
     {
         using SqliteTestDatabase database = new();
-        Guid id = await SeedAsync(database, hasDisabledBinding, serverEnabled: false);
+        Guid id = await SeedAsync(database, hasDisabledBinding, false);
         HistorianStub historian = new(SampleJson);
 
         ManagedDataExecutionResultDto result = await RunAsync(database, id, historian);
@@ -94,7 +95,7 @@ public sealed class HistorianCollectionTests
         await db.ManagedDataDefinitions.ExecuteUpdateAsync(setters =>
             setters.SetProperty(node => node.ConfigurationJson, """{"queryMode":"Raw"}"""));
 
-        var clock = new FixedTimeProvider(SourceTime.AddMinutes(30).AddSeconds(5));
+        FixedTimeProvider clock = new(SourceTime.AddMinutes(30).AddSeconds(5));
         HistorianStub historian = new(SampleJson);
         historian.RawPage = request => request.StartIndex == 0
             ? SampleJson
@@ -102,7 +103,8 @@ public sealed class HistorianCollectionTests
         ManagedDataExecutionResultDto failed = await RunAsync(database, id, historian, clock: clock);
         Assert.False(failed.Success);
         DateTimeOffset originalStart = historian.RawRequests[0].StartTime;
-        Assert.Equal(originalStart, await db.ManagedDataDefinitions.Select(node => node.HistorianReadThrough).SingleAsync());
+        Assert.Equal(originalStart,
+            await db.ManagedDataDefinitions.Select(node => node.HistorianReadThrough).SingleAsync());
         Assert.Single(await db.CollectionDataRecords.ToListAsync());
 
         clock.Now = clock.Now.AddHours(2);
@@ -139,7 +141,7 @@ public sealed class HistorianCollectionTests
         Guid id = await SeedAsync(database);
         HistorianStub historian = new("""[{"tagName":"Tag01","value":12.5}]""");
 
-        ManagedDataExecutionResultDto debug = await RunAsync(database, id, historian, debugOnly: true);
+        ManagedDataExecutionResultDto debug = await RunAsync(database, id, historian, true);
         ManagedDataExecutionResultDto result = await RunAsync(database, id, historian);
 
         Assert.True(debug.Success);
@@ -175,28 +177,52 @@ public sealed class HistorianCollectionTests
         Guid pointId = Guid.NewGuid();
         db.ManagedDataDefinitions.Add(new ManagedDataDefinition
         {
-            Id = definitionId, CollectionPointId = pointId, Code = PointCode, Name = "流量", Identifier = "Tag01",
-            AcquisitionType = AcquisitionServerCatalog.Historian, ConnectionAddress = server.Address,
-            ServerConnectionId = bound ? server.Id : null, Department = "钞纸", ProcessCode = "P01",
-            DataCategory = "流量", Unit = "t/h", IsEnabled = true, UpdatedAt = SourceTime
+            Id = definitionId,
+            CollectionPointId = pointId,
+            Code = PointCode,
+            Name = "流量",
+            Identifier = "Tag01",
+            AcquisitionType = AcquisitionServerCatalog.Historian,
+            ConnectionAddress = server.Address,
+            ServerConnectionId = bound ? server.Id : null,
+            Department = "钞纸",
+            ProcessCode = "P01",
+            DataCategory = "流量",
+            Unit = "t/h",
+            IsEnabled = true,
+            UpdatedAt = SourceTime
         });
         db.CollectionPoints.Add(new CollectionPoint
         {
-            Id = pointId, Code = PointCode, Name = "流量", Protocol = AcquisitionServerCatalog.Historian,
-            Endpoint = server.Address, IsEnabled = pointEnabled, UpdatedAt = SourceTime.AddHours(-1)
+            Id = pointId,
+            Code = PointCode,
+            Name = "流量",
+            Protocol = AcquisitionServerCatalog.Historian,
+            Endpoint = server.Address,
+            IsEnabled = pointEnabled,
+            UpdatedAt = SourceTime.AddHours(-1)
         });
         await db.SaveChangesAsync();
         return definitionId;
     }
 
-    private static ServerConnection CreateServer(string code, bool enabled) => new()
+    private static ServerConnection CreateServer(string code, bool enabled)
     {
-        Id = Guid.NewGuid(), Code = code, DisplayName = code, AcquisitionType = AcquisitionServerCatalog.Historian,
-        Address = $"https://{code.ToLowerInvariant()}.test", IsEnabled = enabled, UpdatedAt = SourceTime
-    };
+        return new ServerConnection
+        {
+            Id = Guid.NewGuid(),
+            Code = code,
+            DisplayName = code,
+            AcquisitionType = AcquisitionServerCatalog.Historian,
+            Address = $"https://{code.ToLowerInvariant()}.test",
+            IsEnabled = enabled,
+            UpdatedAt = SourceTime
+        };
+    }
 
     private static async Task<ManagedDataExecutionResultDto> RunAsync(
-        SqliteTestDatabase database, Guid id, HistorianStub historian, bool debugOnly = false, TimeProvider? clock = null)
+        SqliteTestDatabase database, Guid id, HistorianStub historian, bool debugOnly = false,
+        TimeProvider? clock = null)
     {
         using DataAcquisitionPlatformDbContext db = database.CreateContext();
         ManagedDataExecutionService service = new(new PostgreSqlManagedDataDefinitionRepository(db), historian,
@@ -207,9 +233,12 @@ public sealed class HistorianCollectionTests
         return debugOnly ? await service.DebugReadAsync(id) : await service.CollectAsync(id);
     }
 
-    private static DataAcquisitionPlatformService CreateWriter(DataAcquisitionPlatformDbContext db) =>
-        new(db, new PostgreSqlCollectionPointRepository(db), new PostgreSqlManagedDataDefinitionRepository(db),
+    private static DataAcquisitionPlatformService CreateWriter(DataAcquisitionPlatformDbContext db)
+    {
+        return new DataAcquisitionPlatformService(db, new PostgreSqlCollectionPointRepository(db),
+            new PostgreSqlManagedDataDefinitionRepository(db),
             new PostgreSqlCollectionDataRecordRepository(db), null!);
+    }
 
     private sealed class HistorianStub(string payload) : IHistoryApiProxyService
     {
@@ -238,6 +267,10 @@ public sealed class HistorianCollectionTests
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = now;
-        public override DateTimeOffset GetUtcNow() => Now;
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            return Now;
+        }
     }
 }

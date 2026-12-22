@@ -18,7 +18,8 @@
                            Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Disabled="_busy"/>
             <MudDatePicker Label="结束日期" @bind-Date="_endDate" Margin="Margin.Dense"
                            Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Disabled="_busy"/>
-            <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SearchAsync" Disabled="_busy">查询</MudButton>
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SearchAsync" Disabled="_busy">查询
+            </MudButton>
         </MudStack>
         <MudText Typo="Typo.caption">日期按北京时间，包含结束日；单次最多 31 天。</MudText>
         @if (_error is not null)

@@ -51,7 +51,8 @@ public sealed class PlatformApiClient(HttpClient httpClient) : IPlatformApiClien
     public async Task<CollectionHistoryPage> GetCollectionHistoryAsync(CollectionHistoryQuery query,
         CancellationToken cancellationToken = default)
     {
-        string url = FormattableString.Invariant($"/api/collection-data/history?pointId={query.PointId:D}&page={query.Page}")
+        string url =
+            FormattableString.Invariant($"/api/collection-data/history?pointId={query.PointId:D}&page={query.Page}")
             + "&from=" + Uri.EscapeDataString(query.From.ToString("O"))
             + "&to=" + Uri.EscapeDataString(query.To.ToString("O"));
         if (!string.IsNullOrWhiteSpace(query.DomainCode))
@@ -60,7 +61,7 @@ public sealed class PlatformApiClient(HttpClient httpClient) : IPlatformApiClien
         }
 
         return await ReadCollectionAsync<CollectionHistoryPage>(url, cancellationToken)
-            ?? throw new InvalidOperationException("服务端未返回采集历史。");
+               ?? throw new InvalidOperationException("服务端未返回采集历史。");
     }
 
     private async Task<T?> ReadCollectionAsync<T>(string url, CancellationToken cancellationToken)
@@ -71,7 +72,7 @@ public sealed class PlatformApiClient(HttpClient httpClient) : IPlatformApiClien
         }
         catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
-            throw new CollectionDataAccessException(sessionExpired: ex.StatusCode == HttpStatusCode.Unauthorized);
+            throw new CollectionDataAccessException(ex.StatusCode == HttpStatusCode.Unauthorized);
         }
     }
 

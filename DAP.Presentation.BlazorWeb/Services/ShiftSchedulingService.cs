@@ -135,7 +135,7 @@ public sealed class InMemoryShiftSchedulingService : IShiftSchedulingService
         // 只按解析结果判定：出现 error 级解析问题不覆盖旧数据，
         // 避免「日期列读不出、班组编号越界」这类坏文件把可用排班清空。
         // 四班三运转轮转校验已按业务要求取消，导入不再拦截合法的真实台账。
-        ShiftScheduleValidationDto validation = BuildSummary(parsedRows, parseIssues, isValid: !hasParseError);
+        ShiftScheduleValidationDto validation = BuildSummary(parsedRows, parseIssues, !hasParseError);
 
         if (!hasParseError)
         {

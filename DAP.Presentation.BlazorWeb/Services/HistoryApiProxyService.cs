@@ -66,7 +66,8 @@ public sealed class HistoryApiProxyService(
         CancellationToken cancellationToken = default)
     {
         string trimmedTagNames = request.TagNames.Trim();
-        string currentValuePath = ResolvePath(connectionOptions.CurrentValuePath, AcquisitionServerCatalog.HistorianDefaultValuePath);
+        string currentValuePath = ResolvePath(connectionOptions.CurrentValuePath,
+            AcquisitionServerCatalog.HistorianDefaultValuePath);
         string requestUri = $"{NormalizePath(currentValuePath)}?tagNames={Uri.EscapeDataString(trimmedTagNames)}";
 
         return SendAuthorizedGetAsync(
@@ -83,7 +84,8 @@ public sealed class HistoryApiProxyService(
         CancellationToken cancellationToken = default)
     {
         string tagName = request.TagName.Trim();
-        string rawDataPath = ResolvePath(connectionOptions.RawDataPathPrefix, AcquisitionServerCatalog.HistorianDefaultRawDataPathPrefix);
+        string rawDataPath = ResolvePath(connectionOptions.RawDataPathPrefix,
+            AcquisitionServerCatalog.HistorianDefaultRawDataPathPrefix);
         string requestUri =
             $"{NormalizePath(rawDataPath)}/{Uri.EscapeDataString(tagName)}/{FormatUtcTimestamp(request.StartTime)}/{FormatUtcTimestamp(request.EndTime)}/{request.StartIndex}/{request.Count}";
 
@@ -235,8 +237,10 @@ public sealed class HistoryApiProxyService(
         string[] requestedTags = ResolveRequestedTags(requestedTagNames);
         MockHistorySample[] payloadSamples = rawRequest is not null
             ? requestedTags
-                .SelectMany(tagName => CreateRawMockSamples(tagName, rawRequest.EndTime, earlyValue, midValue, currentValue))
-                .Where(sample => DateTimeOffset.Parse(sample.timestamp, CultureInfo.InvariantCulture) >= rawRequest.StartTime)
+                .SelectMany(tagName =>
+                    CreateRawMockSamples(tagName, rawRequest.EndTime, earlyValue, midValue, currentValue))
+                .Where(sample => DateTimeOffset.Parse(sample.timestamp, CultureInfo.InvariantCulture) >=
+                                 rawRequest.StartTime)
                 .Skip(rawRequest.StartIndex).Take(rawRequest.Count)
                 .ToArray()
             : requestedTags.Select((tagName, index) => new MockHistorySample(
@@ -325,8 +329,8 @@ public sealed class HistoryApiProxyService(
         // 「password（已填用户名密码时）→ client_credentials」顺序尝试，被上游以
         // 「Unauthorized grant type」拒绝时自动换下一种，协商结果缓存避免每次重复试错。
         string negotiatedGrant = memoryCache.TryGetValue<string>($"{GrantModeCacheKey}:{credentialScope}",
-            out string? cachedGrant) &&
-            cachedGrant is not null
+                                     out string? cachedGrant) &&
+                                 cachedGrant is not null
             ? cachedGrant
             : string.Empty;
 
@@ -343,7 +347,8 @@ public sealed class HistoryApiProxyService(
             _ => [ClientCredentialsGrant]
         };
 
-        string oauthTokenPath = ResolvePath(connectionOptions.OAuthTokenPath, AcquisitionServerCatalog.HistorianDefaultOAuthTokenPath);
+        string oauthTokenPath = ResolvePath(connectionOptions.OAuthTokenPath,
+            AcquisitionServerCatalog.HistorianDefaultOAuthTokenPath);
         string? lastFailurePayload = null;
         int lastFailureStatus = 0;
 

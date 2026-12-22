@@ -127,7 +127,6 @@ public partial class AppVersionGuardTests
 
     /// <summary>匹配 csproj / props 里的 Version 属性（含属性值捕获）。</summary>
     [GeneratedRegex(@"<Version>([^<]+)</Version>")]
-
     private partial Regex VersionPropertyRegex();
 
     /// <summary>按属性名在 Directory.Build.props 里取唯一一处定义，重复或缺失都返回 null。</summary>

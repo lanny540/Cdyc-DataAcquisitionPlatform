@@ -15,10 +15,11 @@ public sealed class CollectionDataClientTests
         using HttpClient http = CreateHttpClient(status);
         PlatformApiClient client = new(http);
 
-        CollectionDataAccessException recent = await Assert.ThrowsAsync<CollectionDataAccessException>(
-            () => client.GetCollectionDataAsync());
-        CollectionDataAccessException history = await Assert.ThrowsAsync<CollectionDataAccessException>(
-            () => client.GetCollectionHistoryAsync(CreateHistoryQuery()));
+        CollectionDataAccessException recent =
+            await Assert.ThrowsAsync<CollectionDataAccessException>(() => client.GetCollectionDataAsync());
+        CollectionDataAccessException history =
+            await Assert.ThrowsAsync<CollectionDataAccessException>(() =>
+                client.GetCollectionHistoryAsync(CreateHistoryQuery()));
 
         Assert.Contains(hint, recent.Message);
         Assert.Equal(recent.Message, history.Message);
@@ -42,28 +43,35 @@ public sealed class CollectionDataClientTests
         using HttpClient http = CreateHttpClient(HttpStatusCode.ServiceUnavailable);
         PlatformApiClient client = new(http);
 
-        HttpRequestException error = await Assert.ThrowsAsync<HttpRequestException>(
-            () => client.GetCollectionDataAsync());
+        HttpRequestException error =
+            await Assert.ThrowsAsync<HttpRequestException>(() => client.GetCollectionDataAsync());
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, error.StatusCode);
     }
 
-    private static CollectionHistoryQuery CreateHistoryQuery() =>
-        new(Guid.NewGuid(), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddDays(1));
+    private static CollectionHistoryQuery CreateHistoryQuery()
+    {
+        return new CollectionHistoryQuery(Guid.NewGuid(), DateTimeOffset.UnixEpoch,
+            DateTimeOffset.UnixEpoch.AddDays(1));
+    }
 
-    private static HttpClient CreateHttpClient(HttpStatusCode status) =>
-        new(new StatusHandler(status)) { BaseAddress = new Uri("https://example.test") };
+    private static HttpClient CreateHttpClient(HttpStatusCode status)
+    {
+        return new HttpClient(new StatusHandler(status)) { BaseAddress = new Uri("https://example.test") };
+    }
 
     private sealed class StatusHandler(HttpStatusCode status) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+            CancellationToken cancellationToken)
         {
             HttpResponseMessage response = new(status);
             if (status == HttpStatusCode.OK)
             {
-                response.Content = request.RequestUri?.AbsolutePath.EndsWith("/history", StringComparison.Ordinal) == true
-                    ? JsonContent.Create(new CollectionHistoryPage([], 0))
-                    : JsonContent.Create(Array.Empty<CollectionDataRecordDto>());
+                response.Content =
+                    request.RequestUri?.AbsolutePath.EndsWith("/history", StringComparison.Ordinal) == true
+                        ? JsonContent.Create(new CollectionHistoryPage([], 0))
+                        : JsonContent.Create(Array.Empty<CollectionDataRecordDto>());
             }
 
             return Task.FromResult(response);

@@ -7,6 +7,7 @@ using DAP.Core.Shared.Contracts;
 using DAP.Infrastructure.DataAccess.Persistence;
 using DAP.Infrastructure.DataAccess.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 
 namespace DAP.Presentation.BlazorWeb.Services;
@@ -106,7 +107,8 @@ public sealed class ManagedDataExecutionService(
         catch (CollectionDataRejectedException ex)
         {
             return CreateFailureResult(
-                definition, executionMode, definition.AcquisitionType, definition.ConnectionAddress, "{}", ex.UserMessage);
+                definition, executionMode, definition.AcquisitionType, definition.ConnectionAddress, "{}",
+                ex.UserMessage);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -134,7 +136,8 @@ public sealed class ManagedDataExecutionService(
         Dictionary<string, string> configuration = ParseConfiguration(definition.ConfigurationJson);
         string queryMode = GetValueOrDefault(configuration, "queryMode", "CurrentValue");
         ServerConnectionSettings? settings = definition.ServerConnectionId is { } serverId
-            ? await serverConnectionResolver.ResolveAsync(serverId, AcquisitionServerCatalog.Historian, cancellationToken)
+            ? await serverConnectionResolver.ResolveAsync(serverId, AcquisitionServerCatalog.Historian,
+                cancellationToken)
             : null;
 
         if (settings is null)
@@ -243,7 +246,7 @@ public sealed class ManagedDataExecutionService(
         CollectionDataRecordDto? latest = null;
         int count = 0;
         int insertedCount = 0;
-        var seenTimes = new HashSet<DateTimeOffset>();
+        HashSet<DateTimeOffset> seenTimes = new();
 
         if (end <= start)
         {
@@ -274,7 +277,7 @@ public sealed class ManagedDataExecutionService(
             }
 
             IReadOnlyList<ParsedHistorianValue> samples = ExtractSamples(response.PayloadJson, definition.Identifier,
-                strict: true);
+                true);
             if (samples.Count == 0)
             {
                 if (!IsEmptyRawPage(response.PayloadJson, definition.Identifier))
@@ -282,7 +285,8 @@ public sealed class ManagedDataExecutionService(
                     return Failed("原始数据响应无法识别，采集进度未推进。");
                 }
 
-                await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+                await using IDbContextTransaction transaction =
+                    await db.Database.BeginTransactionAsync(cancellationToken);
                 int updated = await ActiveDefinition().Where(item => item.HistorianReadThrough == start)
                     .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.HistorianReadThrough, end),
                         cancellationToken);
@@ -323,7 +327,8 @@ public sealed class ManagedDataExecutionService(
 
             (CollectionDataRecordDto saved, int inserted) = await platformService.IngestManagedSamplesAsync(
                 definition.Id, samples.Select(sample => new IngestCollectionDataRequest(definition.Code,
-                    definition.Name, sample.Value, definition.Unit, sample.SampledAt!.Value)).ToArray(), cancellationToken);
+                    definition.Name, sample.Value, definition.Unit, sample.SampledAt!.Value)).ToArray(),
+                cancellationToken);
             if (latest is null || saved.CollectedAt > latest.CollectedAt)
             {
                 latest = saved;
@@ -335,29 +340,41 @@ public sealed class ManagedDataExecutionService(
 
         return Failed("原始数据窗口超过分页上限，采集进度未推进，请缩短原始数据查询窗口。");
 
-        IQueryable<ManagedDataDefinition> ActiveDefinition() => db.ManagedDataDefinitions.Where(item =>
-            item.Id == definition.Id && item.IsEnabled && item.CollectionPointId == definition.CollectionPointId &&
-            item.CollectionPoint!.IsEnabled &&
-            item.ServerConnectionId == definition.ServerConnectionId && item.ServerConnection!.IsEnabled &&
-            (settings.UpdatedAt == null || item.ServerConnection.UpdatedAt == settings.UpdatedAt) &&
-            item.AcquisitionType == definition.AcquisitionType && item.Identifier == definition.Identifier &&
-            item.UpdatedAt == definition.UpdatedAt);
+        IQueryable<ManagedDataDefinition> ActiveDefinition()
+        {
+            return db.ManagedDataDefinitions.Where(item =>
+                item.Id == definition.Id && item.IsEnabled && item.CollectionPointId == definition.CollectionPointId &&
+                item.CollectionPoint!.IsEnabled &&
+                item.ServerConnectionId == definition.ServerConnectionId && item.ServerConnection!.IsEnabled &&
+                (settings.UpdatedAt == null || item.ServerConnection.UpdatedAt == settings.UpdatedAt) &&
+                item.AcquisitionType == definition.AcquisitionType && item.Identifier == definition.Identifier &&
+                item.UpdatedAt == definition.UpdatedAt);
+        }
 
-        ManagedDataExecutionResultDto Completed(string message) => new(
-            definition.Id, definition.Code, definition.Name, definition.AcquisitionType, "Collect", true,
-            response?.QueryType ?? "Raw", response?.RequestUrl ?? string.Empty, definition.Identifier,
-            latest?.Value, definition.Unit, latest?.CollectedAt, "{}", message, _clock.GetUtcNow(), latest,
-            HistoricalBacklogPending: end < now && end > start);
+        ManagedDataExecutionResultDto Completed(string message)
+        {
+            return new ManagedDataExecutionResultDto(
+                definition.Id, definition.Code, definition.Name, definition.AcquisitionType, "Collect", true,
+                response?.QueryType ?? "Raw", response?.RequestUrl ?? string.Empty, definition.Identifier,
+                latest?.Value, definition.Unit, latest?.CollectedAt, "{}", message, _clock.GetUtcNow(), latest,
+                HistoricalBacklogPending: end < now && end > start);
+        }
 
-        ManagedDataExecutionResultDto Failed(string message) => CreateFailureResult(
-            definition, "Collect", response?.QueryType ?? "Raw", response?.RequestUrl ?? string.Empty, "{}", message);
+        ManagedDataExecutionResultDto Failed(string message)
+        {
+            return CreateFailureResult(
+                definition, "Collect", response?.QueryType ?? "Raw", response?.RequestUrl ?? string.Empty, "{}",
+                message);
+        }
     }
 
     private Task<CollectionDataRecordDto> SaveAsync(ManagedDataDefinition definition, decimal value,
-        DateTimeOffset sampledAt, CancellationToken cancellationToken) =>
-        platformService.IngestCollectionDataAsync(
+        DateTimeOffset sampledAt, CancellationToken cancellationToken)
+    {
+        return platformService.IngestCollectionDataAsync(
             new IngestCollectionDataRequest(definition.Code, definition.Name, value, definition.Unit, sampledAt),
-            cancellationToken, managedDefinitionId: definition.Id);
+            cancellationToken, definition.Id);
+    }
 
     private async Task<HistoryApiQueryResponse> ExecuteHistorianCurrentOrRawFallbackAsync(
         ManagedDataDefinition definition,
@@ -460,7 +477,8 @@ public sealed class ManagedDataExecutionService(
                 throw new CollectionDataRejectedException("原始数据响应中存在无法解析的样本，采集进度未推进。");
             }
 
-            return element.EnumerateObject().SelectMany(property => ExtractSamples(property.Value, expectedIdentifier, strict));
+            return element.EnumerateObject()
+                .SelectMany(property => ExtractSamples(property.Value, expectedIdentifier, strict));
         }
 
         return element.ValueKind == JsonValueKind.Array
@@ -474,8 +492,9 @@ public sealed class ManagedDataExecutionService(
         return IsEmptyRawPage(document.RootElement, expectedIdentifier);
     }
 
-    private static bool IsEmptyRawPage(JsonElement element, string expectedIdentifier) =>
-        element.ValueKind switch
+    private static bool IsEmptyRawPage(JsonElement element, string expectedIdentifier)
+    {
+        return element.ValueKind switch
         {
             JsonValueKind.Array => element.EnumerateArray().All(child => IsEmptyRawPage(child, expectedIdentifier)),
             JsonValueKind.Object when IdentifierMatches(element, expectedIdentifier) =>
@@ -485,6 +504,7 @@ public sealed class ManagedDataExecutionService(
                     IsEmptyRawPage(property.Value, expectedIdentifier)),
             _ => false
         };
+    }
 
     private static bool TryCreateSampleFromObject(
         JsonElement element,

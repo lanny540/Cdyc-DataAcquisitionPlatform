@@ -11,442 +11,460 @@
     }
     else
     {
-    @if (_isInfoDrawerOpen && _details is not null)
-    {
-        @* —— 整页查看视图：节点配置摘要，与采集服务器页一致，替代原抽屉弹窗 —— *@
-        <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="3">
-                <MudStack Spacing="1">
-                    <MudText Typo="Typo.h4">节点配置详情</MudText>
-                    <MudText Typo="Typo.body1">@_details.Definition.Name 的连接地址、采集频次、业务标识与协议配置摘要。</MudText>
-                </MudStack>
-                <MudButton Variant="Variant.Text" Color="Color.Secondary"
-                           StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="CloseInfoDrawer">
-                    返回详情
-                </MudButton>
-            </MudStack>
-        </MudPaper>
-
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-primary pa-4" Elevation="0">
-            <MudStack Spacing="1">
-                <MudText Typo="Typo.h6" Class="platform-card-title">节点配置摘要</MudText>
-                <MudStack Spacing="1">
-                    <div class="node-details-drawer-card">
-                        <MudText Typo="Typo.caption" Class="node-details-section-label">连接地址
-                        </MudText>
-                        <MudText Typo="Typo.body2" Class="node-details-monospace">
-                            @_details.Definition.ConnectionAddress
-                        </MudText>
-                    </div>
-                    <div class="node-details-drawer-card">
-                        <MudText Typo="Typo.caption" Class="node-details-section-label">采集频次
-                        </MudText>
-                        <MudText Typo="Typo.body2">
-                            @($"每 {FormatInterval(_details.Definition.CollectionIntervalSeconds)} 读取 1 次")
-                        </MudText>
-                    </div>
-                    <div class="node-details-drawer-card">
-                        <MudText Typo="Typo.caption" Class="node-details-section-label">说明</MudText>
-                        <MudText Typo="Typo.body2">
-                            @(!string.IsNullOrWhiteSpace(_details.Definition.Description) ? _details.Definition.Description : "暂无说明")
-                        </MudText>
-                    </div>
-                </MudStack>
-            </MudStack>
-        </MudPaper>
-
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-info pa-4" Elevation="0">
-            <MudStack Spacing="1">
-                <MudText Typo="Typo.h6" Class="platform-card-title">业务标识</MudText>
-                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Variant="Variant.Outlined" Color="Color.Primary">
-                        @_details.Definition.Department
-                    </MudChip>
-                    <MudChip T="string" Variant="Variant.Outlined" Color="Color.Secondary">
-                        @_details.Definition.ProcessCode
-                    </MudChip>
-                    <MudChip T="string" Variant="Variant.Outlined" Color="Color.Info">
-                        @_details.Definition.DataCategory
-                    </MudChip>
-                </MudStack>
-
-                @if (BusinessTagItems.Count == 0)
-                {
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">暂无扩展业务标识。</MudText>
-                }
-                else
-                {
+        @if (_isInfoDrawerOpen && _details is not null)
+        {
+            @* —— 整页查看视图：节点配置摘要，与采集服务器页一致，替代原抽屉弹窗 —— *@
+            <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                          Spacing="3">
                     <MudStack Spacing="1">
-                        @foreach (KeyValuePair<string, string> item in BusinessTagItems)
-                        {
-                            <div class="node-details-drawer-card">
-                                <MudText Typo="Typo.caption"
-                                         Class="node-details-section-label">@item.Key</MudText>
-                                <MudText Typo="Typo.body2">@item.Value</MudText>
-                            </div>
-                        }
+                        <MudText Typo="Typo.h4">节点配置详情</MudText>
+                        <MudText
+                            Typo="Typo.body1">@_details.Definition.Name 的连接地址、采集频次、业务标识与协议配置摘要。
+                        </MudText>
                     </MudStack>
-                }
-            </MudStack>
-        </MudPaper>
+                    <MudButton Variant="Variant.Text" Color="Color.Secondary"
+                               StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="CloseInfoDrawer">
+                        返回详情
+                    </MudButton>
+                </MudStack>
+            </MudPaper>
 
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-tertiary pa-4" Elevation="0">
-            <MudStack Spacing="1">
-                <MudText Typo="Typo.h6" Class="platform-card-title">协议配置</MudText>
-                @if (ConfigurationItems.Count == 0)
-                {
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">暂无协议配置字段。</MudText>
-                }
-                else
-                {
+            <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-primary pa-4"
+                      Elevation="0">
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.h6" Class="platform-card-title">节点配置摘要</MudText>
                     <MudStack Spacing="1">
-                        @foreach (KeyValuePair<string, string> item in ConfigurationItems)
-                        {
-                            <div class="node-details-drawer-card">
-                                <MudText Typo="Typo.caption"
-                                         Class="node-details-section-label">@item.Key</MudText>
-                                <MudText Typo="Typo.body2">@item.Value</MudText>
-                            </div>
-                        }
+                        <div class="node-details-drawer-card">
+                            <MudText Typo="Typo.caption" Class="node-details-section-label">连接地址
+                            </MudText>
+                            <MudText Typo="Typo.body2" Class="node-details-monospace">
+                                @_details.Definition.ConnectionAddress
+                            </MudText>
+                        </div>
+                        <div class="node-details-drawer-card">
+                            <MudText Typo="Typo.caption" Class="node-details-section-label">采集频次
+                            </MudText>
+                            <MudText Typo="Typo.body2">
+                                @($"每 {FormatInterval(_details.Definition.CollectionIntervalSeconds)} 读取 1 次")
+                            </MudText>
+                        </div>
+                        <div class="node-details-drawer-card">
+                            <MudText Typo="Typo.caption" Class="node-details-section-label">说明</MudText>
+                            <MudText Typo="Typo.body2">
+                                @(!string.IsNullOrWhiteSpace(_details.Definition.Description) ? _details.Definition.Description : "暂无说明")
+                            </MudText>
+                        </div>
                     </MudStack>
-                }
-                <MudPaper Class="platform-code-panel" Elevation="0">
-                    <div class="platform-code-heading">配置 JSON</div>
-                    <pre
-                        class="platform-code-content">@FormattedConfigurationJson</pre>
-                </MudPaper>
-            </MudStack>
-        </MudPaper>
-    }
-    else
-    {
-    <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
-        <div class="node-details-back-strip">
-            <MudButton Variant="Variant.Text" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.ArrowBack"
-                       Class="node-details-back-button" OnClick="GoBack">
-                返回后台数据管理
-            </MudButton>
-        </div>
+                </MudStack>
+            </MudPaper>
 
-        <MudStack Row="true" AlignItems="AlignItems.Start" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="3">
-            <MudStack Spacing="1">
-                @if (_details is not null)
-                {
-                    <MudText Typo="Typo.h4">@_details.Definition.Name</MudText>
-                    <MudText Typo="Typo.body1" Class="node-details-subtitle">
-                        按采集频次刷新当前值，查看已入库数据的历史趋势与采样明细。
-                    </MudText>
-
-                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mt-3">
-                        <MudChip T="string" Variant="Variant.Outlined"
-                                 Color="@GetStatusColor(_details.Definition.IsEnabled, _details.CollectionPoint)">
-                            @(_details.Definition.IsEnabled ? "启用采集" : "停用采集")
+            <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-info pa-4"
+                      Elevation="0">
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.h6" Class="platform-card-title">业务标识</MudText>
+                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                        <MudChip T="string" Variant="Variant.Outlined" Color="Color.Primary">
+                            @_details.Definition.Department
                         </MudChip>
-                        <MudChip T="string" Variant="Variant.Outlined"
-                                 Color="Color.Info">@($"刷新频次 {FormatInterval(_details.Definition.CollectionIntervalSeconds)}")</MudChip>
-                        <MudChip T="string" Variant="Variant.Outlined"
-                                 Color="Color.Secondary">@($"节点编码 {_details.Definition.Code}")</MudChip>
-                        <MudChip T="string" Variant="Variant.Outlined"
-                                 Color="Color.Success">@_details.Definition.DataCategory</MudChip>
+                        <MudChip T="string" Variant="Variant.Outlined" Color="Color.Secondary">
+                            @_details.Definition.ProcessCode
+                        </MudChip>
+                        <MudChip T="string" Variant="Variant.Outlined" Color="Color.Info">
+                            @_details.Definition.DataCategory
+                        </MudChip>
                     </MudStack>
-                }
-                else
-                {
-                    <MudText Typo="Typo.h4">采集节点详情</MudText>
-                    <MudText Typo="Typo.body1" Class="node-details-subtitle">正在读取节点配置、当前值和历史采集数据。
-                    </MudText>
-                }
-            </MudStack>
 
-            <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
-                <MudSelect T="int" Value="_historyLimit" ValueChanged="OnHistoryLimitChanged"
-                           Label="历史数量" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
-                           Class="node-details-limit-select">
-                    <MudSelectItem T="int" Value="20">最近 20 条</MudSelectItem>
-                    <MudSelectItem T="int" Value="50">最近 50 条</MudSelectItem>
-                    <MudSelectItem T="int" Value="100">最近 100 条</MudSelectItem>
-                </MudSelect>
-                <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
-                           StartIcon="@Icons.Material.Filled.Tune"
-                           Disabled="_details is null"
-                           OnClick="OpenInfoDrawer">
-                    节点配置
-                </MudButton>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                           StartIcon="@Icons.Material.Filled.Edit"
-                           Disabled="_isLoading || _details is null || _isEditorOpen"
-                           OnClick="OpenEditor">
-                    编辑节点
-                </MudButton>
-                <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Refresh"
-                           Disabled="_isLoading || _isExecuting" OnClick="@(() => LoadAsync())">
-                    刷新详情
-                </MudButton>
-                <MudButton Variant="Variant.Outlined" Color="Color.Info"
-                           StartIcon="@Icons.Material.Filled.PlayCircleOutline"
-                           Disabled="_isLoading || _isExecuting || _details is null"
-                           OnClick="@(() => ExecuteAsync(false))">
-                    @(_isExecuting ? "执行中..." : "调试读取")
-                </MudButton>
-                <MudButton Variant="Variant.Outlined" Color="Color.Success"
-                           StartIcon="@Icons.Material.Filled.CloudDownload"
-                           Disabled="_isLoading || _isExecuting || _details is null || !_details.Definition.IsEnabled"
-                           OnClick="@(() => ExecuteAsync(true))">
-                    @(_isExecuting ? "执行中..." : "立即采集")
-                </MudButton>
-            </MudStack>
-        </MudStack>
-    </MudPaper>
+                    @if (BusinessTagItems.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">暂无扩展业务标识。</MudText>
+                    }
+                    else
+                    {
+                        <MudStack Spacing="1">
+                            @foreach (KeyValuePair<string, string> item in BusinessTagItems)
+                            {
+                                <div class="node-details-drawer-card">
+                                    <MudText Typo="Typo.caption"
+                                             Class="node-details-section-label">@item.Key</MudText>
+                                    <MudText Typo="Typo.body2">@item.Value</MudText>
+                                </div>
+                            }
+                        </MudStack>
+                    }
+                </MudStack>
+            </MudPaper>
 
-    @if (!string.IsNullOrWhiteSpace(_message))
-    {
-        <MudAlert Severity="@_messageSeverity" Dense="true" Variant="Variant.Outlined">@_message</MudAlert>
-    }
+            <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-tertiary pa-4"
+                      Elevation="0">
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.h6" Class="platform-card-title">协议配置</MudText>
+                    @if (ConfigurationItems.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">暂无协议配置字段。</MudText>
+                    }
+                    else
+                    {
+                        <MudStack Spacing="1">
+                            @foreach (KeyValuePair<string, string> item in ConfigurationItems)
+                            {
+                                <div class="node-details-drawer-card">
+                                    <MudText Typo="Typo.caption"
+                                             Class="node-details-section-label">@item.Key</MudText>
+                                    <MudText Typo="Typo.body2">@item.Value</MudText>
+                                </div>
+                            }
+                        </MudStack>
+                    }
+                    <MudPaper Class="platform-code-panel" Elevation="0">
+                        <div class="platform-code-heading">配置 JSON</div>
+                        <pre
+                            class="platform-code-content">@FormattedConfigurationJson</pre>
+                    </MudPaper>
+                </MudStack>
+            </MudPaper>
+        }
+        else
+        {
+            <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
+                <div class="node-details-back-strip">
+                    <MudButton Variant="Variant.Text" Color="Color.Secondary"
+                               StartIcon="@Icons.Material.Filled.ArrowBack"
+                               Class="node-details-back-button" OnClick="GoBack">
+                        返回后台数据管理
+                    </MudButton>
+                </div>
 
-    @if (!string.IsNullOrWhiteSpace(_autoRefreshError))
-    {
-        <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined">
-            自动刷新最近一次执行未成功：@_autoRefreshError
-        </MudAlert>
-    }
+                <MudStack Row="true" AlignItems="AlignItems.Start" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                          Spacing="3">
+                    <MudStack Spacing="1">
+                        @if (_details is not null)
+                        {
+                            <MudText Typo="Typo.h4">@_details.Definition.Name</MudText>
+                            <MudText Typo="Typo.body1" Class="node-details-subtitle">
+                                按采集频次刷新当前值，查看已入库数据的历史趋势与采样明细。
+                            </MudText>
 
-    @if (_isLoading)
-    {
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-secondary" Elevation="0">
-            <div class="platform-empty-state platform-accent-secondary">
-                <MudProgressCircular Indeterminate="true" Color="Color.Primary"/>
-                <MudText Typo="Typo.body1">正在加载节点详情...</MudText>
-            </div>
-        </MudPaper>
-    }
-    else if (_details is null)
-    {
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-error" Elevation="0">
-            <div class="platform-empty-state platform-accent-error">
+                            <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mt-3">
+                                <MudChip T="string" Variant="Variant.Outlined"
+                                         Color="@GetStatusColor(_details.Definition.IsEnabled, _details.CollectionPoint)">
+                                    @(_details.Definition.IsEnabled ? "启用采集" : "停用采集")
+                                </MudChip>
+                                <MudChip T="string" Variant="Variant.Outlined"
+                                         Color="Color.Info">@($"刷新频次 {FormatInterval(_details.Definition.CollectionIntervalSeconds)}")</MudChip>
+                                <MudChip T="string" Variant="Variant.Outlined"
+                                         Color="Color.Secondary">@($"节点编码 {_details.Definition.Code}")</MudChip>
+                                <MudChip T="string" Variant="Variant.Outlined"
+                                         Color="Color.Success">@_details.Definition.DataCategory</MudChip>
+                            </MudStack>
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.h4">采集节点详情</MudText>
+                            <MudText Typo="Typo.body1" Class="node-details-subtitle">正在读取节点配置、当前值和历史采集数据。
+                            </MudText>
+                        }
+                    </MudStack>
+
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
+                        <MudSelect T="int" Value="_historyLimit" ValueChanged="OnHistoryLimitChanged"
+                                   Label="历史数量" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                                   Class="node-details-limit-select">
+                            <MudSelectItem T="int" Value="20">最近 20 条</MudSelectItem>
+                            <MudSelectItem T="int" Value="50">最近 50 条</MudSelectItem>
+                            <MudSelectItem T="int" Value="100">最近 100 条</MudSelectItem>
+                        </MudSelect>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
+                                   StartIcon="@Icons.Material.Filled.Tune"
+                                   Disabled="_details is null"
+                                   OnClick="OpenInfoDrawer">
+                            节点配置
+                        </MudButton>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Edit"
+                                   Disabled="_isLoading || _details is null || _isEditorOpen"
+                                   OnClick="OpenEditor">
+                            编辑节点
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
+                                   StartIcon="@Icons.Material.Filled.Refresh"
+                                   Disabled="_isLoading || _isExecuting" OnClick="@(() => LoadAsync())">
+                            刷新详情
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Info"
+                                   StartIcon="@Icons.Material.Filled.PlayCircleOutline"
+                                   Disabled="_isLoading || _isExecuting || _details is null"
+                                   OnClick="@(() => ExecuteAsync(false))">
+                            @(_isExecuting ? "执行中..." : "调试读取")
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Success"
+                                   StartIcon="@Icons.Material.Filled.CloudDownload"
+                                   Disabled="_isLoading || _isExecuting || _details is null || !_details.Definition.IsEnabled"
+                                   OnClick="@(() => ExecuteAsync(true))">
+                            @(_isExecuting ? "执行中..." : "立即采集")
+                        </MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+
+            @if (!string.IsNullOrWhiteSpace(_message))
+            {
+                <MudAlert Severity="@_messageSeverity" Dense="true" Variant="Variant.Outlined">@_message</MudAlert>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(_autoRefreshError))
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined">
+                    自动刷新最近一次执行未成功：@_autoRefreshError
+                </MudAlert>
+            }
+
+            @if (_isLoading)
+            {
+                <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-secondary"
+                          Elevation="0">
+                    <div class="platform-empty-state platform-accent-secondary">
+                        <MudProgressCircular Indeterminate="true" Color="Color.Primary"/>
+                        <MudText Typo="Typo.body1">正在加载节点详情...</MudText>
+                    </div>
+                </MudPaper>
+            }
+            else if (_details is null)
+            {
+                <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-error"
+                          Elevation="0">
+                    <div class="platform-empty-state platform-accent-error">
                 <span class="platform-empty-icon">
                     <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Size="Size.Large"/>
                 </span>
-                <MudText Typo="Typo.h6">没有找到该采集节点</MudText>
-                <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    该节点可能已被删除，请返回后台数据管理重新选择。
-                </MudText>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2"
-                           StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="GoBack">
-                    返回后台数据管理
-                </MudButton>
-            </div>
-        </MudPaper>
-    }
-    else
-    {
-        <MudGrid Spacing="3">
-            <MudItem xs="12" sm="6" lg="3">
-                <MudPaper
-                    Class="platform-stat-card platform-stat-card--tinted platform-accent-success node-details-metric pa-4"
-                    Elevation="0">
-                    <div class="platform-stat-header">
+                        <MudText Typo="Typo.h6">没有找到该采集节点</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">
+                            该节点可能已被删除，请返回后台数据管理重新选择。
+                        </MudText>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2"
+                                   StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="GoBack">
+                            返回后台数据管理
+                        </MudButton>
+                    </div>
+                </MudPaper>
+            }
+            else
+            {
+                <MudGrid Spacing="3">
+                    <MudItem xs="12" sm="6" lg="3">
+                        <MudPaper
+                            Class="platform-stat-card platform-stat-card--tinted platform-accent-success node-details-metric pa-4"
+                            Elevation="0">
+                            <div class="platform-stat-header">
                         <span class="platform-section-icon">
                             <MudIcon Icon="@Icons.Material.Filled.OnlinePrediction" Size="Size.Small"/>
                         </span>
-                        <MudText Typo="Typo.caption">实时当前值</MudText>
-                    </div>
-                    <MudText Typo="Typo.h3">@CurrentValueText</MudText>
-                    <MudText Typo="Typo.body2" Class="node-details-metric-support">@CurrentValueSourceText</MudText>
-                    <MudText Typo="Typo.caption" Class="node-details-metric-subtle">@CurrentValueFootnote</MudText>
-                </MudPaper>
-            </MudItem>
-            <MudItem xs="12" sm="6" lg="3">
-                <MudPaper
-                    Class="platform-stat-card platform-stat-card--tinted platform-accent-info node-details-metric pa-4"
-                    Elevation="0">
-                    <div class="platform-stat-header">
+                                <MudText Typo="Typo.caption">实时当前值</MudText>
+                            </div>
+                            <MudText Typo="Typo.h3">@CurrentValueText</MudText>
+                            <MudText Typo="Typo.body2"
+                                     Class="node-details-metric-support">@CurrentValueSourceText</MudText>
+                            <MudText Typo="Typo.caption"
+                                     Class="node-details-metric-subtle">@CurrentValueFootnote</MudText>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" lg="3">
+                        <MudPaper
+                            Class="platform-stat-card platform-stat-card--tinted platform-accent-info node-details-metric pa-4"
+                            Elevation="0">
+                            <div class="platform-stat-header">
                         <span class="platform-section-icon">
                             <MudIcon Icon="@Icons.Material.Filled.Autorenew" Size="Size.Small"/>
                         </span>
-                        <MudText Typo="Typo.caption">自动刷新节拍</MudText>
-                    </div>
-                    <MudText Typo="Typo.h5">@NextRefreshDisplay</MudText>
-                    <MudText Typo="Typo.body2" Class="node-details-metric-support">@AutoRefreshSummary</MudText>
-                    <MudProgressLinear Class="mt-3" Rounded="true" Style="height: 8px;" Value="@AutoRefreshProgress"
-                                       Color="Color.Info"/>
-                </MudPaper>
-            </MudItem>
-            <MudItem xs="12" sm="6" lg="3">
-                <MudPaper
-                    Class="platform-stat-card platform-stat-card--tinted platform-accent-tertiary node-details-metric pa-4"
-                    Elevation="0">
-                    <div class="platform-stat-header">
+                                <MudText Typo="Typo.caption">自动刷新节拍</MudText>
+                            </div>
+                            <MudText Typo="Typo.h5">@NextRefreshDisplay</MudText>
+                            <MudText Typo="Typo.body2" Class="node-details-metric-support">@AutoRefreshSummary</MudText>
+                            <MudProgressLinear Class="mt-3" Rounded="true" Style="height: 8px;"
+                                               Value="@AutoRefreshProgress"
+                                               Color="Color.Info"/>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" lg="3">
+                        <MudPaper
+                            Class="platform-stat-card platform-stat-card--tinted platform-accent-tertiary node-details-metric pa-4"
+                            Elevation="0">
+                            <div class="platform-stat-header">
                         <span class="platform-section-icon">
                             <MudIcon Icon="@Icons.Material.Filled.ShowChart" Size="Size.Small"/>
                         </span>
-                        <MudText Typo="Typo.caption">历史波动区间</MudText>
-                    </div>
-                    <MudText Typo="Typo.h5">@HistoryRangeText</MudText>
-                    <MudText Typo="Typo.body2" Class="node-details-metric-support">@LatestTrendDeltaText</MudText>
-                    <MudText Typo="Typo.caption" Class="node-details-metric-subtle">
-                        当前显示最近 @_historyLimit 条以内的数据。
-                    </MudText>
-                </MudPaper>
-            </MudItem>
-            <MudItem xs="12" sm="6" lg="3">
-                <MudPaper
-                    Class="platform-stat-card platform-stat-card--tinted platform-accent-warning node-details-metric pa-4"
-                    Elevation="0">
-                    <div class="platform-stat-header">
+                                <MudText Typo="Typo.caption">历史波动区间</MudText>
+                            </div>
+                            <MudText Typo="Typo.h5">@HistoryRangeText</MudText>
+                            <MudText Typo="Typo.body2"
+                                     Class="node-details-metric-support">@LatestTrendDeltaText</MudText>
+                            <MudText Typo="Typo.caption" Class="node-details-metric-subtle">
+                                当前显示最近 @_historyLimit 条以内的数据。
+                            </MudText>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" lg="3">
+                        <MudPaper
+                            Class="platform-stat-card platform-stat-card--tinted platform-accent-warning node-details-metric pa-4"
+                            Elevation="0">
+                            <div class="platform-stat-header">
                         <span class="platform-section-icon">
                             <MudIcon Icon="@Icons.Material.Filled.Sensors" Size="Size.Small"/>
                         </span>
-                        <MudText Typo="Typo.caption">节点运行状态</MudText>
-                    </div>
-                    <MudText Typo="Typo.h5">@(_details.CollectionPoint?.CommunicationStatus ?? "未生成采集点")</MudText>
-                    <MudText Typo="Typo.body2" Class="node-details-metric-support">@CurrentValueTimestampText</MudText>
-                    <MudText Typo="Typo.caption" Class="node-details-metric-subtle">
-                        @(_details.CollectionPoint?.Endpoint ?? _details.Definition.ConnectionAddress)
-                    </MudText>
-                </MudPaper>
-            </MudItem>
-        </MudGrid>
+                                <MudText Typo="Typo.caption">节点运行状态</MudText>
+                            </div>
+                            <MudText
+                                Typo="Typo.h5">@(_details.CollectionPoint?.CommunicationStatus ?? "未生成采集点")</MudText>
+                            <MudText Typo="Typo.body2"
+                                     Class="node-details-metric-support">@CurrentValueTimestampText</MudText>
+                            <MudText Typo="Typo.caption" Class="node-details-metric-subtle">
+                                @(_details.CollectionPoint?.Endpoint ?? _details.Definition.ConnectionAddress)
+                            </MudText>
+                        </MudPaper>
+                    </MudItem>
+                </MudGrid>
 
-        <MudGrid>
-            <MudItem xs="12">
-                <MudStack Spacing="3">
-                    <MudPaper Class="platform-panel platform-panel--tinted platform-accent-secondary pa-4"
-                              Elevation="0">
+                <MudGrid>
+                    <MudItem xs="12">
                         <MudStack Spacing="3">
-                            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
-                                      Wrap="Wrap.Wrap">
-                                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                            <MudPaper Class="platform-panel platform-panel--tinted platform-accent-secondary pa-4"
+                                      Elevation="0">
+                                <MudStack Spacing="3">
+                                    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
+                                              Wrap="Wrap.Wrap">
+                                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
                                     <span class="platform-section-icon">
                                         <MudIcon Icon="@Icons.Material.Filled.Timeline" Size="Size.Small"/>
                                     </span>
-                                    <MudStack Spacing="0">
-                                        <MudText Typo="Typo.h6" Class="platform-card-title">历史趋势</MudText>
-                                        <MudText Typo="Typo.body2" Class="platform-card-description">
-                                            根据已入库样本生成，不受业务域共享配置影响。
-                                        </MudText>
+                                            <MudStack Spacing="0">
+                                                <MudText Typo="Typo.h6" Class="platform-card-title">历史趋势</MudText>
+                                                <MudText Typo="Typo.body2" Class="platform-card-description">
+                                                    根据已入库样本生成，不受业务域共享配置影响。
+                                                </MudText>
+                                            </MudStack>
+                                        </MudStack>
+                                        <MudChip T="string" Variant="Variant.Outlined" Color="Color.Primary">
+                                            @_details.Definition.Identifier
+                                        </MudChip>
                                     </MudStack>
+
+                                    @if (_details.CollectionPoint is null)
+                                    {
+                                        <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined">
+                                            节点尚未绑定采集点，无法生成历史趋势。请先在节点配置中核对绑定。
+                                        </MudAlert>
+                                    }
+                                    else if (HistoryTrendRecords.Length == 0)
+                                    {
+                                        <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
+                                            点位已绑定，但暂无入库记录。请核对节点和点位的启停状态，以及最近采集是否成功。
+                                        </MudAlert>
+                                    }
+                                    else if (HistoryTrendRecords.Length == 1)
+                                    {
+                                        <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
+                                            目前只有一条入库记录，可在下方查看；至少两条记录才能绘制趋势。
+                                        </MudAlert>
+                                    }
+                                    else
+                                    {
+                                        <MudPaper Class="platform-chart-panel platform-chart-frame" Elevation="0">
+                                            <MudChart T="double"
+                                                      ChartType="ChartType.Line"
+                                                      ChartSeries="@HistoryChartSeries"
+                                                      ChartLabels="@HistoryChartLabels"
+                                                      ChartOptions="@ChartOptions"
+                                                      MatchBoundsToSize="true"
+                                                      Width="100%"
+                                                      Height="320px"/>
+                                        </MudPaper>
+                                    }
                                 </MudStack>
-                                <MudChip T="string" Variant="Variant.Outlined" Color="Color.Primary">
-                                    @_details.Definition.Identifier
-                                </MudChip>
-                            </MudStack>
+                            </MudPaper>
 
-                            @if (_details.CollectionPoint is null)
-                            {
-                                <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined">
-                                    节点尚未绑定采集点，无法生成历史趋势。请先在节点配置中核对绑定。
-                                </MudAlert>
-                            }
-                            else if (HistoryTrendRecords.Length == 0)
-                            {
-                                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
-                                    点位已绑定，但暂无入库记录。请核对节点和点位的启停状态，以及最近采集是否成功。
-                                </MudAlert>
-                            }
-                            else if (HistoryTrendRecords.Length == 1)
-                            {
-                                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
-                                    目前只有一条入库记录，可在下方查看；至少两条记录才能绘制趋势。
-                                </MudAlert>
-                            }
-                            else
-                            {
-                                <MudPaper Class="platform-chart-panel platform-chart-frame" Elevation="0">
-                                    <MudChart T="double"
-                                              ChartType="ChartType.Line"
-                                              ChartSeries="@HistoryChartSeries"
-                                              ChartLabels="@HistoryChartLabels"
-                                              ChartOptions="@ChartOptions"
-                                              MatchBoundsToSize="true"
-                                              Width="100%"
-                                              Height="320px"/>
-                                </MudPaper>
-                            }
-                        </MudStack>
-                    </MudPaper>
-
-                    <MudPaper Class="platform-panel platform-panel--tinted platform-accent-info pa-4" Elevation="0">
-                        <MudStack Spacing="3">
-                            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
-                                      Wrap="Wrap.Wrap">
-                                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                            <MudPaper Class="platform-panel platform-panel--tinted platform-accent-info pa-4"
+                                      Elevation="0">
+                                <MudStack Spacing="3">
+                                    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
+                                              Wrap="Wrap.Wrap">
+                                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
                                     <span class="platform-section-icon">
                                         <MudIcon Icon="@Icons.Material.Filled.ReceiptLong" Size="Size.Small"/>
                                     </span>
-                                    <MudStack Spacing="0">
-                                        <MudText Typo="Typo.h6" Class="platform-card-title">历史采样明细</MudText>
-                                        <MudText Typo="Typo.body2" Class="platform-card-description">
-                                            按时间倒序查看最近的入库结果，方便定位波动区间内的具体采样点。
-                                        </MudText>
+                                            <MudStack Spacing="0">
+                                                <MudText Typo="Typo.h6" Class="platform-card-title">历史采样明细
+                                                </MudText>
+                                                <MudText Typo="Typo.body2" Class="platform-card-description">
+                                                    按时间倒序查看最近的入库结果，方便定位波动区间内的具体采样点。
+                                                </MudText>
+                                            </MudStack>
+                                        </MudStack>
+                                        <MudChip T="string" Variant="Variant.Outlined" Color="Color.Info">
+                                            共 @_details.RecentRecords.Count 条
+                                        </MudChip>
                                     </MudStack>
+
+                                    @if (_details.RecentRecords.Count == 0)
+                                    {
+                                        <MudText Typo="Typo.body2" Color="Color.Secondary">当前没有历史采样明细。
+                                        </MudText>
+                                    }
+                                    else
+                                    {
+                                        <MudTable Items="_details.RecentRecords" Dense="true" Hover="true"
+                                                  Class="platform-data-table"
+                                                  RowsPerPage="@_historyRowsPerPage"
+                                                  Breakpoint="Breakpoint.Sm">
+                                            <HeaderContent>
+                                                <MudTh>采集时间</MudTh>
+                                                <MudTh>指标名称</MudTh>
+                                                <MudTh>数值</MudTh>
+                                                <MudTh>采集点</MudTh>
+                                            </HeaderContent>
+                                            <RowTemplate>
+                                                <MudTd DataLabel="采集时间">
+                                                    <MudText Typo="Typo.body2" Class="platform-timestamp">
+                                                        @context.CollectedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")
+                                                    </MudText>
+                                                </MudTd>
+                                                <MudTd DataLabel="指标名称">
+                                                    <MudText Typo="Typo.body2"
+                                                             Class="platform-table-primary">@context.MetricName</MudText>
+                                                </MudTd>
+                                                <MudTd DataLabel="数值">
+                                                    <MudText Typo="Typo.body2" Class="platform-table-primary">
+                                                        @($"{context.Value:0.###} {context.Unit}")
+                                                    </MudText>
+                                                </MudTd>
+                                                <MudTd DataLabel="采集点">
+                                                    <MudText Typo="Typo.body2" Class="platform-table-secondary">
+                                                        @context.CollectionPointName
+                                                    </MudText>
+                                                </MudTd>
+                                            </RowTemplate>
+                                            <PagerContent>
+                                                <MudTablePager PageSizeOptions="@HistoryPageSizeOptions"
+                                                               RowsPerPageString="每页条数"/>
+                                            </PagerContent>
+                                        </MudTable>
+                                    }
+
+                                    @if (_lastExecutionResult is not null)
+                                    {
+                                        <MudPaper Class="platform-summary" Elevation="0">
+                                            <MudText Typo="Typo.caption" Class="node-details-section-label">最近一次读取结果
+                                            </MudText>
+                                            <MudText Typo="Typo.body2">@_lastExecutionResult.StatusMessage</MudText>
+                                            <MudText Typo="Typo.caption"
+                                                     Color="Color.Secondary">@_lastExecutionResult.RequestTarget</MudText>
+                                        </MudPaper>
+                                    }
                                 </MudStack>
-                                <MudChip T="string" Variant="Variant.Outlined" Color="Color.Info">
-                                    共 @_details.RecentRecords.Count 条
-                                </MudChip>
-                            </MudStack>
-
-                            @if (_details.RecentRecords.Count == 0)
-                            {
-                                <MudText Typo="Typo.body2" Color="Color.Secondary">当前没有历史采样明细。</MudText>
-                            }
-                            else
-                            {
-                                <MudTable Items="_details.RecentRecords" Dense="true" Hover="true"
-                                          Class="platform-data-table"
-                                          RowsPerPage="@_historyRowsPerPage"
-                                          Breakpoint="Breakpoint.Sm">
-                                    <HeaderContent>
-                                        <MudTh>采集时间</MudTh>
-                                        <MudTh>指标名称</MudTh>
-                                        <MudTh>数值</MudTh>
-                                        <MudTh>采集点</MudTh>
-                                    </HeaderContent>
-                                    <RowTemplate>
-                                        <MudTd DataLabel="采集时间">
-                                            <MudText Typo="Typo.body2" Class="platform-timestamp">
-                                                @context.CollectedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")
-                                            </MudText>
-                                        </MudTd>
-                                        <MudTd DataLabel="指标名称">
-                                            <MudText Typo="Typo.body2"
-                                                     Class="platform-table-primary">@context.MetricName</MudText>
-                                        </MudTd>
-                                        <MudTd DataLabel="数值">
-                                            <MudText Typo="Typo.body2" Class="platform-table-primary">
-                                                @($"{context.Value:0.###} {context.Unit}")
-                                            </MudText>
-                                        </MudTd>
-                                        <MudTd DataLabel="采集点">
-                                            <MudText Typo="Typo.body2" Class="platform-table-secondary">
-                                                @context.CollectionPointName
-                                            </MudText>
-                                        </MudTd>
-                                    </RowTemplate>
-                                    <PagerContent>
-                                        <MudTablePager PageSizeOptions="@HistoryPageSizeOptions"
-                                                       RowsPerPageString="每页条数"/>
-                                    </PagerContent>
-                                </MudTable>
-                            }
-
-                            @if (_lastExecutionResult is not null)
-                            {
-                                <MudPaper Class="platform-summary" Elevation="0">
-                                    <MudText Typo="Typo.caption" Class="node-details-section-label">最近一次读取结果
-                                    </MudText>
-                                    <MudText Typo="Typo.body2">@_lastExecutionResult.StatusMessage</MudText>
-                                    <MudText Typo="Typo.caption"
-                                             Color="Color.Secondary">@_lastExecutionResult.RequestTarget</MudText>
-                                </MudPaper>
-                            }
+                            </MudPaper>
                         </MudStack>
-                    </MudPaper>
-                </MudStack>
-            </MudItem>
-        </MudGrid>
+                    </MudItem>
+                </MudGrid>
+            }
         }
-
-    }
-
     }
 </MudStack>

@@ -28,6 +28,7 @@ public sealed class ShiftScheduleExcelParser
 
     /// <summary>宽表表头的班次列关键字：命中全部三个即判定为宽表格式。</summary>
     private static readonly string[] NightShiftKeywords = ["夜班"];
+
     private static readonly string[] DayShiftKeywords = ["白班"];
     private static readonly string[] MiddleShiftKeywords = ["中班"];
 

@@ -40,8 +40,9 @@
             @foreach (ScreenHubCardView card in _cards)
             {
                 <MudItem xs="12" sm="6" lg="4" key="@card.Key">
-                    <MudPaper Class="@($"screen-hub-card platform-section-card--tinted platform-accent-{card.Accent} pa-5")"
-                              Elevation="0" @onclick="() => NavigateTo(card.Route)">
+                    <MudPaper
+                        Class="@($"screen-hub-card platform-section-card--tinted platform-accent-{card.Accent} pa-5")"
+                        Elevation="0" @onclick="() => NavigateTo(card.Route)">
                         <span class="platform-section-icon screen-hub-card-icon">
                             <MudIcon Icon="@ScreenHubIcons.Resolve(card.IconKey)"/>
                         </span>
@@ -60,11 +61,17 @@
 </MudStack>
 
 @code {
+
     /// <summary>
     /// 枢纽页卡片视图：库中配置与代码内置默认卡统一到此结构渲染。
     /// </summary>
-    private sealed record ScreenHubCardView(string Key, string Title, string Description, string Route,
-        string IconKey, string Accent);
+    private sealed record ScreenHubCardView(
+        string Key,
+        string Title,
+        string Description,
+        string Route,
+        string IconKey,
+        string Accent);
 
     private List<ScreenHubCardView> _cards = [];
     private bool _isLoading = true;
@@ -113,4 +120,5 @@
     {
         Navigation.NavigateTo(route);
     }
+
 }

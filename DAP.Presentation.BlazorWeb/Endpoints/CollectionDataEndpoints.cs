@@ -96,5 +96,4 @@ public static class CollectionDataEndpoints
 
         return endpoints;
     }
-
 }

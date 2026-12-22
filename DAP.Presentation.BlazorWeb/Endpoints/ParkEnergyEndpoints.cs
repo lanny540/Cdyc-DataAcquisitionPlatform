@@ -76,9 +76,8 @@ public static class ParkEnergyEndpoints
         group.MapPost(
                 "/meters",
                 async (EnergyMeterUpsertRequest request, IParkEnergyQueryService service,
-                    CancellationToken cancellationToken) =>
-                    await EndpointResults.FromWriteAsync(
-                        () => service.UpsertMeterAsync(request, cancellationToken)))
+                        CancellationToken cancellationToken) =>
+                    await EndpointResults.FromWriteAsync(() => service.UpsertMeterAsync(request, cancellationToken)))
             // 台账维护属于配置类操作，要求页面等级 ≥ 2，而不是能源域可见即可。
             .RequireAuthorization(AuthorizationCatalog.PolicyNames.Configure)
             .WithName("UpsertEnergyMeter");
@@ -103,18 +102,17 @@ public static class ParkEnergyEndpoints
         group.MapPost(
                 "/org-units",
                 async (EnergyOrgUnitUpsertRequest request, IParkEnergyQueryService service,
-                    CancellationToken cancellationToken) =>
-                    await EndpointResults.FromWriteAsync(
-                        () => service.UpsertOrgUnitAsync(request, cancellationToken)))
+                        CancellationToken cancellationToken) =>
+                    await EndpointResults.FromWriteAsync(() => service.UpsertOrgUnitAsync(request, cancellationToken)))
             .RequireAuthorization(AuthorizationCatalog.PolicyNames.Configure)
             .WithName("UpsertEnergyOrgUnit");
 
         group.MapPut(
                 "/media/{id:guid}/factor",
                 async (Guid id, EnergyMediumFactorRequest request, IParkEnergyQueryService service,
-                    CancellationToken cancellationToken) =>
-                    await EndpointResults.FromWriteAsync(
-                        () => service.UpdateMediumFactorAsync(id, request.CoalFactor, cancellationToken)))
+                        CancellationToken cancellationToken) =>
+                    await EndpointResults.FromWriteAsync(() =>
+                        service.UpdateMediumFactorAsync(id, request.CoalFactor, cancellationToken)))
             .RequireAuthorization(AuthorizationCatalog.PolicyNames.Configure)
             .WithName("UpdateEnergyMediumFactor");
 
@@ -128,8 +126,8 @@ public static class ParkEnergyEndpoints
                         return Results.BadRequest(new { message = "读数列表为空。" });
                     }
 
-                    return await EndpointResults.FromWriteAsync(
-                        () => service.IngestReadingsAsync(request, cancellationToken));
+                    return await EndpointResults.FromWriteAsync(() =>
+                        service.IngestReadingsAsync(request, cancellationToken));
                 })
             // 写读数等于直接改报表：只要求能源域可见时，任何查看者都能伪造计量值，
             // 而这些值会直接进综合能耗与部门排名。正式环境接入需要独立凭据（API Key）

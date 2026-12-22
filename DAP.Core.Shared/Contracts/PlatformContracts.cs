@@ -124,8 +124,12 @@ public sealed record CollectionDataRecordDto(
 public sealed record SyncCollectionPointsRequest(IReadOnlyCollection<LocalCollectionPointDto> Points);
 
 /// <summary>点位历史查询。时间范围包含起点、不包含终点。</summary>
-public sealed record CollectionHistoryQuery(Guid PointId, DateTimeOffset From, DateTimeOffset To,
-    int Page = 1, string? DomainCode = null)
+public sealed record CollectionHistoryQuery(
+    Guid PointId,
+    DateTimeOffset From,
+    DateTimeOffset To,
+    int Page = 1,
+    string? DomainCode = null)
 {
     public const int PageSize = 50;
     public static readonly TimeSpan MaxRange = TimeSpan.FromDays(31);

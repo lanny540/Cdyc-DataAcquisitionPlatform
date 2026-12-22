@@ -88,7 +88,8 @@ public static class PlatformPresentationServiceCollectionExtensions
 
         // 平台告警：离线评估后台服务 + webhook 通知管道（默认关闭，见 PlatformAlertOptions）。
         services.Configure<PlatformAlertOptions>(configuration.GetSection(PlatformAlertOptions.SectionName));
-        services.AddHttpClient(WebhookAlertNotifier.HttpClientName, client => { client.Timeout = TimeSpan.FromSeconds(10); });
+        services.AddHttpClient(WebhookAlertNotifier.HttpClientName,
+            client => { client.Timeout = TimeSpan.FromSeconds(10); });
         services.AddSingleton<IAlertNotifier, WebhookAlertNotifier>();
         services.AddHostedService<AcquisitionAlertEvaluator>();
 
@@ -143,9 +144,9 @@ public static class PlatformPresentationServiceCollectionExtensions
         // 领域服务装饰器：SSR 直调与 HTTP 端点两条路径
         // 共用同一个校验点——写操作要求权限点，拒绝与执行结果一律写审计。
         // 装饰器内部按请求开 scope 取操作者与审计管道，自身生命周期与被包装服务一致。
-        services.AddScoped<Security.Auditing.ICurrentUserContext, Security.Auditing.PlatformCurrentUserContext>();
+        services.AddScoped<ICurrentUserContext, PlatformCurrentUserContext>();
         services.AddScoped<CollectionDataAccessService>();
-        services.AddScoped<Security.Auditing.AuditLogWriter>();
+        services.AddScoped<AuditLogWriter>();
         services.AddScoped<AdminDomainService>();
         services.AddScoped<AdminUserService>();
         services.AddScoped<AdminAuditService>();
@@ -153,26 +154,26 @@ public static class PlatformPresentationServiceCollectionExtensions
         services.AddScoped<ScreenHubAdminService>();
         services.AddHostedService<ScreenHubCardInitializer>();
         services.AddHostedService<AuditRetentionService>();
-        services.AddScoped<IDataAcquisitionPlatformService>(sp => new Security.Auditing.AuditedDataAcquisitionService(
+        services.AddScoped<IDataAcquisitionPlatformService>(sp => new AuditedDataAcquisitionService(
             sp.GetRequiredService<DataAcquisitionPlatformService>(),
             sp.GetRequiredService<IServiceScopeFactory>(),
-            sp.GetRequiredService<Security.Auditing.ICurrentUserContext>()));
-        services.AddScoped<IAcquisitionServerService>(sp => new Security.Auditing.AuditedAcquisitionServerService(
+            sp.GetRequiredService<ICurrentUserContext>()));
+        services.AddScoped<IAcquisitionServerService>(sp => new AuditedAcquisitionServerService(
             sp.GetRequiredService<AcquisitionServerService>(),
             sp.GetRequiredService<IServiceScopeFactory>()));
 
         // 排班快照保存在 PostgreSQL，所有实例共享；装饰器从当前电路获取操作者。
         services.AddScoped<PostgreSqlShiftSchedulingService>();
-        services.AddScoped<IShiftSchedulingService>(sp => new Security.Auditing.AuditedShiftSchedulingService(
+        services.AddScoped<IShiftSchedulingService>(sp => new AuditedShiftSchedulingService(
             sp.GetRequiredService<PostgreSqlShiftSchedulingService>(),
             sp.GetRequiredService<IServiceScopeFactory>(),
-            sp.GetRequiredService<Security.Auditing.ICurrentUserContext>()));
+            sp.GetRequiredService<ICurrentUserContext>()));
         services.AddSingleton<TimeProvider>(TimeProvider.System);
         services.AddScoped<IEnergyMetricService, DeterministicEnergyMetricService>();
         // 园区能源：读表聚合与外部读数接入。口径集中在 ParkEnergyAggregator，
         // 页面、接口、报表三条路径共用同一份实现。
         services.AddScoped<ParkEnergyQueryService>();
-        services.AddScoped<IParkEnergyQueryService, Security.Auditing.AuditedParkEnergyQueryService>();
+        services.AddScoped<IParkEnergyQueryService, AuditedParkEnergyQueryService>();
         services.AddScoped<IPlatformApiClient, ServerPlatformApiClient>();
         services.AddHostedService<ManagedDataCollectionScheduler>();
 
@@ -265,8 +266,10 @@ internal sealed class ServerPlatformApiClient(
     }
 
     public Task<CollectionHistoryPage> GetCollectionHistoryAsync(CollectionHistoryQuery query,
-        CancellationToken cancellationToken = default) =>
-        ReadCollectionAsync(() => collectionDataAccess.ReadHistoryAsync(query, cancellationToken));
+        CancellationToken cancellationToken = default)
+    {
+        return ReadCollectionAsync(() => collectionDataAccess.ReadHistoryAsync(query, cancellationToken));
+    }
 
     private static async Task<T> ReadCollectionAsync<T>(Func<Task<T>> read)
     {

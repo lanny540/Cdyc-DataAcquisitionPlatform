@@ -146,20 +146,29 @@ public sealed class PostgreSqlPlatformReadRepository : IPlatformReadRepository
         int OfflineCollectionPoints,
         int LocalSourcedCollectionPoints);
 
-    private sealed record CollectionPointReadModel(
-        Guid Id,
-        string Code,
-        string Name,
-        string Protocol,
-        string Endpoint,
-        bool IsEnabled,
-        string CommunicationStatus,
-        string Source,
-        string? LastError,
-        DateTime UpdatedAt,
-        Guid? OwnerDomainId,
-        string? OwnerDomainName,
-        Guid[] SharedDomainIds);
+    /// <summary>
+    /// 采集点只读模型。
+    /// 必须用属性 + init 而非定位 record：Dapper 构造函数匹配按列类型逐参数比对，
+    /// Npgsql 10 对数组列的 GetFieldType 返回 System.Array，与构造参数 Guid[] 不相等
+    /// 会导致整个构造函数匹配失败（运行时报「无匹配构造函数」）。
+    /// setter 路径按列名赋值并对实际实例做 cast，不受该行为影响。
+    /// </summary>
+    private sealed class CollectionPointReadModel
+    {
+        public Guid Id { get; init; }
+        public string Code { get; init; } = string.Empty;
+        public string Name { get; init; } = string.Empty;
+        public string Protocol { get; init; } = string.Empty;
+        public string Endpoint { get; init; } = string.Empty;
+        public bool IsEnabled { get; init; }
+        public string CommunicationStatus { get; init; } = string.Empty;
+        public string Source { get; init; } = string.Empty;
+        public string? LastError { get; init; }
+        public DateTime UpdatedAt { get; init; }
+        public Guid? OwnerDomainId { get; init; }
+        public string? OwnerDomainName { get; init; }
+        public Guid[] SharedDomainIds { get; init; } = [];
+    }
 
     private sealed record CollectionDataRecordReadModel(
         Guid Id,

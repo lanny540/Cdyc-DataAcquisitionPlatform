@@ -62,8 +62,7 @@ public class ManagedDataDefinitionsTests : TestContext
             .Setup(client => client.GetManagedDataDefinitionsAsync())
             .ReturnsAsync(new[]
             {
-                CreateDefinition(code: "NODE-A", name: "一号节点"),
-                CreateDefinition(code: "NODE-B", name: "二号节点", isEnabled: false)
+                CreateDefinition("NODE-A", "一号节点"), CreateDefinition("NODE-B", "二号节点", isEnabled: false)
             });
 
         IRenderedComponent<ManagedDataDefinitions> cut = RenderComponent<ManagedDataDefinitions>();
@@ -113,8 +112,8 @@ public class ManagedDataDefinitionsTests : TestContext
             .Setup(client => client.GetManagedDataDefinitionsAsync())
             .ReturnsAsync(new[]
             {
-                CreateDefinition(code: "NODE-HIST", acquisitionType: "Historian API"),
-                CreateDefinition(code: "NODE-MOD", acquisitionType: "Modbus TCP")
+                CreateDefinition("NODE-HIST", acquisitionType: "Historian API"),
+                CreateDefinition("NODE-MOD", acquisitionType: "Modbus TCP")
             });
 
         IRenderedComponent<ManagedDataDefinitions> cut = RenderComponent<ManagedDataDefinitions>();

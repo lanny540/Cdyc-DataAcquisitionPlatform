@@ -66,7 +66,8 @@ public static class CollectionPointEndpoints
                     try
                     {
                         return await platformService.DeleteCollectionPointAsync(id, cancellationToken)
-                            ? Results.NoContent() : Results.NotFound();
+                            ? Results.NoContent()
+                            : Results.NotFound();
                     }
                     catch (CollectionPointConflictException conflict)
                     {

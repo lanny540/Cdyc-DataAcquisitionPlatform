@@ -48,14 +48,14 @@ public static class AdminEndpoints
         group.MapPost(
                 "/",
                 async (AdminDomainUpsertRequest request, AdminDomainService service,
-                    CancellationToken cancellationToken) =>
+                        CancellationToken cancellationToken) =>
                     EndpointResults.FromOperation(await service.CreateDomainAsync(request, cancellationToken)))
             .WithName("CreateAdminDomain");
 
         group.MapPut(
                 "/{domainId:guid}",
                 async (Guid domainId, AdminDomainUpsertRequest request, AdminDomainService service,
-                    CancellationToken cancellationToken) =>
+                        CancellationToken cancellationToken) =>
                     EndpointResults.FromOperation(
                         await service.UpdateDomainAsync(domainId, request, cancellationToken)))
             .WithName("UpdateAdminDomain");
@@ -69,7 +69,7 @@ public static class AdminEndpoints
         group.MapPut(
                 "/pages/{pageId:guid}",
                 async (Guid pageId, AdminDomainPageUpdateRequest request, AdminDomainService service,
-                    CancellationToken cancellationToken) =>
+                        CancellationToken cancellationToken) =>
                     EndpointResults.FromOperation(
                         await service.UpdateDomainPageAsync(pageId, request, cancellationToken)))
             .WithName("UpdateAdminDomainPage");
@@ -108,14 +108,14 @@ public static class AdminEndpoints
         group.MapPost(
                 "/",
                 async (AdminDepartmentUpsertRequest request, AdminDomainService service,
-                    CancellationToken cancellationToken) =>
+                        CancellationToken cancellationToken) =>
                     EndpointResults.FromOperation(await service.CreateDepartmentAsync(request, cancellationToken)))
             .WithName("CreateAdminDepartment");
 
         group.MapPut(
                 "/{departmentId:guid}",
                 async (Guid departmentId, AdminDepartmentUpsertRequest request, AdminDomainService service,
-                    CancellationToken cancellationToken) =>
+                        CancellationToken cancellationToken) =>
                     EndpointResults.FromOperation(
                         await service.UpdateDepartmentAsync(departmentId, request, cancellationToken)))
             .WithName("UpdateAdminDepartment");
@@ -123,7 +123,7 @@ public static class AdminEndpoints
         group.MapPut(
                 "/{departmentId:guid}/grants",
                 async (Guid departmentId, AdminDepartmentGrantsRequest request, AdminDomainService service,
-                    CancellationToken cancellationToken) =>
+                        CancellationToken cancellationToken) =>
                     EndpointResults.FromOperation(
                         await service.UpdateDepartmentGrantsAsync(departmentId, request, cancellationToken)))
             .WithName("UpdateAdminDepartmentGrants");
@@ -154,14 +154,14 @@ public static class AdminEndpoints
         group.MapPost(
                 "/",
                 async (AdminUserCreateRequest request, AdminUserService service,
-                    CancellationToken cancellationToken) =>
+                        CancellationToken cancellationToken) =>
                     EndpointResults.FromOperation(await service.CreateUserAsync(request, cancellationToken)))
             .WithName("CreateAdminUser");
 
         group.MapPut(
                 "/{userId:guid}",
                 async (Guid userId, AdminUserUpdateRequest request, AdminUserService service,
-                    CancellationToken cancellationToken) =>
+                        CancellationToken cancellationToken) =>
                     EndpointResults.FromOperation(
                         await service.UpdateUserAsync(userId, request, cancellationToken)))
             .WithName("UpdateAdminUser");
@@ -169,7 +169,7 @@ public static class AdminEndpoints
         group.MapPut(
                 "/{userId:guid}/department",
                 async (Guid userId, AdminUserDepartmentRequest request, AdminUserService service,
-                    CancellationToken cancellationToken) =>
+                        CancellationToken cancellationToken) =>
                     EndpointResults.FromOperation(
                         await service.UpdateUserDepartmentAsync(userId, request, cancellationToken)))
             .WithName("UpdateAdminUserDepartment");
@@ -177,7 +177,7 @@ public static class AdminEndpoints
         group.MapPut(
                 "/{userId:guid}/roles",
                 async (Guid userId, AdminUserRolesRequest request, AdminUserService service,
-                    CancellationToken cancellationToken) =>
+                        CancellationToken cancellationToken) =>
                     EndpointResults.FromOperation(
                         await service.UpdateUserRolesAsync(userId, request, cancellationToken)))
             .WithName("UpdateAdminUserRoles");
@@ -185,7 +185,7 @@ public static class AdminEndpoints
         group.MapPost(
                 "/{userId:guid}/reset-password",
                 async (Guid userId, AdminUserResetPasswordRequest request, AdminUserService service,
-                    CancellationToken cancellationToken) =>
+                        CancellationToken cancellationToken) =>
                     EndpointResults.FromOperation(
                         await service.ResetPasswordAsync(userId, request, cancellationToken)))
             .WithName("ResetAdminUserPassword");
@@ -193,7 +193,7 @@ public static class AdminEndpoints
         group.MapPost(
                 "/batch-status",
                 async (AdminUserBatchStatusRequest request, AdminUserService service,
-                    CancellationToken cancellationToken) =>
+                        CancellationToken cancellationToken) =>
                     EndpointResults.FromOperation(
                         await service.SetUsersEnabledAsync(request, cancellationToken)))
             .WithName("SetAdminUsersEnabled");
@@ -201,7 +201,7 @@ public static class AdminEndpoints
         group.MapPost(
                 "/handover",
                 async (SuperAdminHandoverRequest request, AdminUserService service,
-                    CancellationToken cancellationToken) =>
+                        CancellationToken cancellationToken) =>
                     EndpointResults.FromOperation(
                         await service.HandoverSuperAdminAsync(request, cancellationToken)))
             .WithName("HandoverSuperAdmin");

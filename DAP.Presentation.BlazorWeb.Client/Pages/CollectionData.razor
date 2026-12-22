@@ -12,170 +12,172 @@
     }
     else
     {
-    <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
-        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
-                  Spacing="3">
-            <MudStack Spacing="0">
-                <MudText Typo="Typo.h4" GutterBottom="true">实时采集数据</MudText>
-                <MudText Typo="Typo.body1">
-                    @(_showRecent ? "按源时间倒序查看获准访问的最近采集流水。" : "每个获准查看的点位指标显示一条最新值，按源时间倒序排列。")
-                </MudText>
-                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mt-2">
-                    @if (!_isLoading && _message is null)
-                    {
-                        <MudChip T="string" Variant="Variant.Outlined" Color="Color.Info">@SummaryText</MudChip>
-                    }
-                    @if (Records.Length > 0)
-                    {
-                        <MudChip T="string" Variant="Variant.Outlined" Color="Color.Primary">
-                            @($"最新一条 {LatestCollectedText}")
-                        </MudChip>
-                    }
+        <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                      Spacing="3">
+                <MudStack Spacing="0">
+                    <MudText Typo="Typo.h4" GutterBottom="true">实时采集数据</MudText>
+                    <MudText Typo="Typo.body1">
+                        @(_showRecent ? "按源时间倒序查看获准访问的最近采集流水。" : "每个获准查看的点位指标显示一条最新值，按源时间倒序排列。")
+                    </MudText>
+                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mt-2">
+                        @if (!_isLoading && _message is null)
+                        {
+                            <MudChip T="string" Variant="Variant.Outlined" Color="Color.Info">@SummaryText</MudChip>
+                        }
+                        @if (Records.Length > 0)
+                        {
+                            <MudChip T="string" Variant="Variant.Outlined" Color="Color.Primary">
+                                @($"最新一条 {LatestCollectedText}")
+                            </MudChip>
+                        }
+                    </MudStack>
+                </MudStack>
+
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
+                    <MudButton Color="@(_showRecent ? Color.Secondary : Color.Primary)"
+                               Variant="@(_showRecent ? Variant.Outlined : Variant.Filled)"
+                               OnClick="@(() => SetRecentAsync(false))" Disabled="@(_isLoading || _isRefreshing)">
+                        最新值
+                    </MudButton>
+                    <MudButton Color="@(_showRecent ? Color.Primary : Color.Secondary)"
+                               Variant="@(_showRecent ? Variant.Filled : Variant.Outlined)"
+                               OnClick="@(() => SetRecentAsync(true))" Disabled="@(_isLoading || _isRefreshing)">
+                        最近流水
+                    </MudButton>
+                    <MudSelect T="int" Label="返回条数" Value="_limit" ValueChanged="OnLimitChangedAsync"
+                               Dense="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                               Disabled="@(_isLoading || _isRefreshing)" Style="min-width: 130px;">
+                        @foreach (int option in LimitOptions)
+                        {
+                            <MudSelectItem T="int" Value="@option">@($"{option} 条")</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               OnClick="LoadAsync" Disabled="@(_isLoading || _isRefreshing)">
+                        刷新
+                    </MudButton>
                 </MudStack>
             </MudStack>
 
-            <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
-                <MudButton Color="@(_showRecent ? Color.Secondary : Color.Primary)"
-                           Variant="@(_showRecent ? Variant.Outlined : Variant.Filled)"
-                           OnClick="@(() => SetRecentAsync(false))" Disabled="@(_isLoading || _isRefreshing)">
-                    最新值
-                </MudButton>
-                <MudButton Color="@(_showRecent ? Color.Primary : Color.Secondary)"
-                           Variant="@(_showRecent ? Variant.Filled : Variant.Outlined)"
-                           OnClick="@(() => SetRecentAsync(true))" Disabled="@(_isLoading || _isRefreshing)">
-                    最近流水
-                </MudButton>
-                <MudSelect T="int" Label="返回条数" Value="_limit" ValueChanged="OnLimitChangedAsync"
-                           Dense="true" Variant="Variant.Outlined" Margin="Margin.Dense"
-                           Disabled="@(_isLoading || _isRefreshing)" Style="min-width: 130px;">
-                    @foreach (int option in LimitOptions)
-                    {
-                        <MudSelectItem T="int" Value="@option">@($"{option} 条")</MudSelectItem>
-                    }
-                </MudSelect>
-                <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
-                           StartIcon="@Icons.Material.Filled.Refresh"
-                           OnClick="LoadAsync" Disabled="@(_isLoading || _isRefreshing)">
-                    刷新
-                </MudButton>
-            </MudStack>
-        </MudStack>
+            @* 数据新鲜度与自动刷新：单独一行，不挤占筛选控件。 *@
+            <div class="mt-3">
+                <PlatformAutoRefresh @bind-Enabled="_autoRefreshEnabled" @bind-IntervalSeconds="_refreshIntervalSeconds"
+                                     LastUpdatedAt="_lastUpdatedAt" IsBusy="_isRefreshing"
+                                     Refresh="RefreshSilentlyAsync"/>
+            </div>
+        </MudPaper>
 
-        @* 数据新鲜度与自动刷新：单独一行，不挤占筛选控件。 *@
-        <div class="mt-3">
-            <PlatformAutoRefresh @bind-Enabled="_autoRefreshEnabled" @bind-IntervalSeconds="_refreshIntervalSeconds"
-                                 LastUpdatedAt="_lastUpdatedAt" IsBusy="_isRefreshing"
-                                 Refresh="RefreshSilentlyAsync"/>
-        </div>
-    </MudPaper>
+        @if (!string.IsNullOrWhiteSpace(_message))
+        {
+            <MudAlert Severity="@_messageSeverity" Dense="true" Variant="Variant.Outlined">@_message</MudAlert>
+        }
 
-    @if (!string.IsNullOrWhiteSpace(_message))
-    {
-        <MudAlert Severity="@_messageSeverity" Dense="true" Variant="Variant.Outlined">@_message</MudAlert>
-    }
-
-    <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-info pa-4" Elevation="0">
-        <div class="platform-card-header">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-info pa-4" Elevation="0">
+            <div class="platform-card-header">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
                 <span class="platform-section-icon">
                     <MudIcon Icon="@Icons.Material.Filled.Sensors" Size="Size.Small"/>
                 </span>
-                <MudStack Spacing="0">
-                    <MudText Typo="Typo.subtitle1" Class="platform-card-title">@(_showRecent ? "最近流水" : "点位最新值")</MudText>
-                    <MudText Typo="Typo.body2" Class="platform-card-description">
-                        @(_showRecent ? "更早的读数可从「历史」查看。" : "通信状态与源数据新鲜度独立显示。")
-                    </MudText>
+                    <MudStack Spacing="0">
+                        <MudText Typo="Typo.subtitle1"
+                                 Class="platform-card-title">@(_showRecent ? "最近流水" : "点位最新值")</MudText>
+                        <MudText Typo="Typo.body2" Class="platform-card-description">
+                            @(_showRecent ? "更早的读数可从「历史」查看。" : "通信状态与源数据新鲜度独立显示。")
+                        </MudText>
+                    </MudStack>
                 </MudStack>
-            </MudStack>
-            @if (Records.Length > 0)
-            {
-                <MudChip T="string" Variant="Variant.Outlined" Color="Color.Default">@($"{Records.Length} 条")</MudChip>
-            }
-        </div>
+                @if (Records.Length > 0)
+                {
+                    <MudChip T="string" Variant="Variant.Outlined"
+                             Color="Color.Default">@($"{Records.Length} 条")</MudChip>
+                }
+            </div>
 
-        @if (_isLoading)
-        {
-            <MudStack AlignItems="AlignItems.Center" Spacing="2" Class="py-8">
-                <MudProgressCircular Indeterminate="true" Color="Color.Info"/>
-                <MudText Typo="Typo.body1">正在读取采集记录...</MudText>
-            </MudStack>
-        }
-        else if (Records.Length == 0 && _message is null)
-        {
-            <div class="platform-empty-state">
+            @if (_isLoading)
+            {
+                <MudStack AlignItems="AlignItems.Center" Spacing="2" Class="py-8">
+                    <MudProgressCircular Indeterminate="true" Color="Color.Info"/>
+                    <MudText Typo="Typo.body1">正在读取采集记录...</MudText>
+                </MudStack>
+            }
+            else if (Records.Length == 0 && _message is null)
+            {
+                <div class="platform-empty-state">
                 <span class="platform-empty-icon">
                     <MudIcon Icon="@Icons.Material.Filled.SensorsOff" Size="Size.Large"/>
                 </span>
-                <MudText Typo="Typo.subtitle2">暂无可展示的采集记录</MudText>
-                <MudText Typo="Typo.body2" Class="platform-empty-hint">
-                    页面仅展示本职能域已获授权且已入库的数据。预期点位未出现时，请联系管理员核对归属、共享和入库状态。
-                </MudText>
-            </div>
-        }
-        else if (Records.Length > 0)
-        {
-            @* 一页显示全部已取回记录：MudTable 默认每页 10 条，且没有分页器时依然会静默截断，
+                    <MudText Typo="Typo.subtitle2">暂无可展示的采集记录</MudText>
+                    <MudText Typo="Typo.body2" Class="platform-empty-hint">
+                        页面仅展示本职能域已获授权且已入库的数据。预期点位未出现时，请联系管理员核对归属、共享和入库状态。
+                    </MudText>
+                </div>
+            }
+            else if (Records.Length > 0)
+            {
+                @* 一页显示全部已取回记录：MudTable 默认每页 10 条，且没有分页器时依然会静默截断，
                那样「返回 500 条」只显示 10 条。分页交给顶部条数选择，避免两套分页互相打架。 *@
-            <MudTable Items="Records" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm"
-                      RowsPerPage="@_limit" Class="platform-data-table">
-                <HeaderContent>
-                    <MudTh>采集时间</MudTh>
-                    <MudTh>采集点编码</MudTh>
-                    <MudTh>采集点名称</MudTh>
-                    <MudTh>指标名称</MudTh>
-                    <MudTh>数值</MudTh>
-                    <MudTh>单位</MudTh>
-                    <MudTh>数据状态</MudTh>
-                    <MudTh>操作</MudTh>
-                </HeaderContent>
-                <RowTemplate>
-                    <MudTd DataLabel="采集时间">
-                        <MudText Typo="Typo.body2">@FormatCollectedAt(context.CollectedAt)</MudText>
-                    </MudTd>
-                    <MudTd DataLabel="采集点编码">
-                        <MudText Typo="Typo.caption" Class="platform-table-secondary platform-inline-code">
-                            @context.CollectionPointCode
-                        </MudText>
-                    </MudTd>
-                    <MudTd DataLabel="采集点名称">
-                        <MudText Typo="Typo.body1" Class="platform-table-primary">
-                            @context.CollectionPointName
-                        </MudText>
-                        <MudText Typo="Typo.caption" Class="platform-table-secondary">
-                            @(context.OwnerDomainName ?? "未分配职能域")
-                        </MudText>
-                    </MudTd>
-                    <MudTd DataLabel="指标名称">@context.MetricName</MudTd>
-                    <MudTd DataLabel="数值">@FormatValue(context.Value)</MudTd>
-                    <MudTd DataLabel="单位">@context.Unit</MudTd>
-                    <MudTd DataLabel="数据状态">
-                        @if (!_showRecent)
-                        {
-                            <MudChip T="string" Variant="Variant.Outlined" Size="Size.Small"
-                                     Color="@(context.IsStale ? Color.Warning : Color.Info)">
-                                @(context.IsStale ? "数据陈旧" : "数据及时")
-                            </MudChip>
-                        }
-                        <MudText Typo="Typo.caption" Class="platform-table-secondary">
-                            通信：@(context.CommunicationStatus ?? "未知")
-                        </MudText>
-                        <MudText Typo="Typo.caption" Class="platform-table-secondary">
-                            通信成功：@(context.LastSuccessfulCommunicationAt is { } communication ? FormatCollectedAt(communication) : "未记录")
-                        </MudText>
-                        <MudText Typo="Typo.caption" Class="platform-table-secondary">
-                            此值入库：@(context.InsertedAt is { } inserted ? FormatCollectedAt(inserted) : "未记录")
-                        </MudText>
-                    </MudTd>
-                    <MudTd DataLabel="操作">
-                        <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small"
-                                   Class="table-action-button" Disabled="@(_isLoading || _isRefreshing)"
-                                   OnClick="@(() => _historyPoint = context)">
-                            历史
-                        </MudButton>
-                    </MudTd>
-                </RowTemplate>
-            </MudTable>
-        }
-    </MudPaper>
+                <MudTable Items="Records" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm"
+                          RowsPerPage="@_limit" Class="platform-data-table">
+                    <HeaderContent>
+                        <MudTh>采集时间</MudTh>
+                        <MudTh>采集点编码</MudTh>
+                        <MudTh>采集点名称</MudTh>
+                        <MudTh>指标名称</MudTh>
+                        <MudTh>数值</MudTh>
+                        <MudTh>单位</MudTh>
+                        <MudTh>数据状态</MudTh>
+                        <MudTh>操作</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="采集时间">
+                            <MudText Typo="Typo.body2">@FormatCollectedAt(context.CollectedAt)</MudText>
+                        </MudTd>
+                        <MudTd DataLabel="采集点编码">
+                            <MudText Typo="Typo.caption" Class="platform-table-secondary platform-inline-code">
+                                @context.CollectionPointCode
+                            </MudText>
+                        </MudTd>
+                        <MudTd DataLabel="采集点名称">
+                            <MudText Typo="Typo.body1" Class="platform-table-primary">
+                                @context.CollectionPointName
+                            </MudText>
+                            <MudText Typo="Typo.caption" Class="platform-table-secondary">
+                                @(context.OwnerDomainName ?? "未分配职能域")
+                            </MudText>
+                        </MudTd>
+                        <MudTd DataLabel="指标名称">@context.MetricName</MudTd>
+                        <MudTd DataLabel="数值">@FormatValue(context.Value)</MudTd>
+                        <MudTd DataLabel="单位">@context.Unit</MudTd>
+                        <MudTd DataLabel="数据状态">
+                            @if (!_showRecent)
+                            {
+                                <MudChip T="string" Variant="Variant.Outlined" Size="Size.Small"
+                                         Color="@(context.IsStale ? Color.Warning : Color.Info)">
+                                    @(context.IsStale ? "数据陈旧" : "数据及时")
+                                </MudChip>
+                            }
+                            <MudText Typo="Typo.caption" Class="platform-table-secondary">
+                                通信：@(context.CommunicationStatus ?? "未知")
+                            </MudText>
+                            <MudText Typo="Typo.caption" Class="platform-table-secondary">
+                                通信成功：@(context.LastSuccessfulCommunicationAt is { } communication ? FormatCollectedAt(communication) : "未记录")
+                            </MudText>
+                            <MudText Typo="Typo.caption" Class="platform-table-secondary">
+                                此值入库：@(context.InsertedAt is { } inserted ? FormatCollectedAt(inserted) : "未记录")
+                            </MudText>
+                        </MudTd>
+                        <MudTd DataLabel="操作">
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small"
+                                       Class="table-action-button" Disabled="@(_isLoading || _isRefreshing)"
+                                       OnClick="@(() => _historyPoint = context)">
+                                历史
+                            </MudButton>
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        </MudPaper>
     }
 </MudStack>

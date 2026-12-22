@@ -10,7 +10,9 @@ namespace DAP.Presentation.BlazorWeb.Services;
 
 /// <summary>统一约束 HTTP 与服务端组件的采集数据读取范围。</summary>
 public sealed class CollectionDataAccessService(
-    DataAcquisitionPlatformDbContext db, ICurrentUserContext currentUser, TimeProvider? timeProvider = null)
+    DataAcquisitionPlatformDbContext db,
+    ICurrentUserContext currentUser,
+    TimeProvider? timeProvider = null)
 {
     public async Task<IReadOnlyList<CollectionDataRecordDto>> ReadAsync(
         int limit, string? domainCode, CancellationToken cancellationToken = default, bool recent = false)
@@ -23,8 +25,11 @@ public sealed class CollectionDataAccessService(
         }
 
         var latest = records.GroupBy(record => new { record.CollectionPointId, record.MetricName })
-            .Select(group => new { group.Key.CollectionPointId, group.Key.MetricName, At = group.Max(record => record.CollectedAt) });
-        var snapshot = from record in records
+            .Select(group => new
+            {
+                group.Key.CollectionPointId, group.Key.MetricName, At = group.Max(record => record.CollectedAt)
+            });
+        IQueryable<CollectionDataRecord> snapshot = from record in records
             join item in latest
                 on new { record.CollectionPointId, record.MetricName, At = record.CollectedAt }
                 equals new { item.CollectionPointId, item.MetricName, item.At }
@@ -37,7 +42,7 @@ public sealed class CollectionDataAccessService(
             return rows;
         }
 
-        var intervals = await db.ManagedDataDefinitions.AsNoTracking()
+        Dictionary<Guid, int> intervals = await db.ManagedDataDefinitions.AsNoTracking()
             .Where(node => node.CollectionPointId.HasValue && ids.Contains(node.CollectionPointId.Value))
             .ToDictionaryAsync(node => node.CollectionPointId!.Value, node => node.CollectionIntervalSeconds,
                 cancellationToken);
@@ -148,9 +153,11 @@ public sealed class CollectionDataAccessService(
         builder.Append(field);
     }
 
-    private IQueryable<CollectionDataRecord> RecordsFor(IQueryable<CollectionPoint> points) =>
-        db.CollectionDataRecords.AsNoTracking()
+    private IQueryable<CollectionDataRecord> RecordsFor(IQueryable<CollectionPoint> points)
+    {
+        return db.CollectionDataRecords.AsNoTracking()
             .Where(record => points.Select(point => point.Id).Contains(record.CollectionPointId));
+    }
 
     private async Task<IQueryable<CollectionPoint>> GetScopedPointsAsync(
         string? domainCode, CancellationToken cancellationToken)
@@ -190,14 +197,16 @@ public sealed class CollectionDataAccessService(
         return points;
     }
 
-    private static IQueryable<CollectionDataRecordDto> Project(IQueryable<CollectionDataRecord> records) =>
-        records.OrderByDescending(record => record.CollectedAt).ThenByDescending(record => record.Id)
+    private static IQueryable<CollectionDataRecordDto> Project(IQueryable<CollectionDataRecord> records)
+    {
+        return records.OrderByDescending(record => record.CollectedAt).ThenByDescending(record => record.Id)
             .Select(record => new CollectionDataRecordDto(
                 record.Id, record.CollectionPointId, record.CollectionPoint!.Code, record.CollectionPoint.Name,
                 record.MetricName, record.Value, record.Unit, record.CollectedAt,
                 record.CollectionPoint.OwnerDomain == null ? null : record.CollectionPoint.OwnerDomain.Name,
                 record.InsertedAt, record.CollectionPoint.LastSuccessfulCommunicationAt, false,
                 record.CollectionPoint.CommunicationStatus));
+    }
 
     public async Task EnsurePlatformAdminAsync(CancellationToken cancellationToken)
     {
@@ -209,8 +218,8 @@ public sealed class CollectionDataAccessService(
     {
         if (!user.IsSuperAdmin || user.UserId is not { } id ||
             !await db.AppUsers.AnyAsync(account => account.Id == id && account.IsEnabled &&
-                account.UserRoles.Any(link => link.Role!.IsEnabled &&
-                                              link.Role.Code == AuthorizationCatalog.SuperAdminRole),
+                                                   account.UserRoles.Any(link => link.Role!.IsEnabled &&
+                                                       link.Role.Code == AuthorizationCatalog.SuperAdminRole),
                 cancellationToken))
         {
             throw Denied();
@@ -235,11 +244,17 @@ public sealed class CollectionDataAccessService(
 
         // 会话只收窄、不扩大；撤掉部门授权或停用账号后，旧电路也不能继续读取。
         Guid? userId = user.UserId;
-        return userId is null ? domains.Where(_ => false) : domains.Where(domain =>
-            db.DepartmentDomainGrants.Any(grant => grant.DomainId == domain.Id && grant.Department!.IsEnabled &&
-                db.AppUsers.Any(account => account.Id == userId && account.IsEnabled &&
-                                          account.DepartmentId == grant.DepartmentId)));
+        return userId is null
+            ? domains.Where(_ => false)
+            : domains.Where(domain =>
+                db.DepartmentDomainGrants.Any(grant => grant.DomainId == domain.Id && grant.Department!.IsEnabled &&
+                                                       db.AppUsers.Any(account => account.Id == userId &&
+                                                           account.IsEnabled &&
+                                                           account.DepartmentId == grant.DepartmentId)));
     }
 
-    private static ForbiddenAccessException Denied() => new("当前账号无权查看指定范围的采集数据。");
+    private static ForbiddenAccessException Denied()
+    {
+        return new ForbiddenAccessException("当前账号无权查看指定范围的采集数据。");
+    }
 }

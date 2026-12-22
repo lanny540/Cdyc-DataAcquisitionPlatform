@@ -27,10 +27,7 @@ public static class PlatformTheme
         {
             PaletteLight = Light(),
             LayoutProperties =
-                new LayoutProperties
-                {
-                    DefaultBorderRadius = "4px", AppbarHeight = "56px", DrawerWidthLeft = "232px"
-                },
+                new LayoutProperties { DefaultBorderRadius = "4px", AppbarHeight = "56px", DrawerWidthLeft = "232px" },
             Typography = new Typography
             {
                 Default =
@@ -46,10 +43,7 @@ public static class PlatformTheme
                 H6 = new H6Typography { FontSize = "1rem", FontWeight = "600", LineHeight = "1.5" },
                 Body1 = new Body1Typography { FontSize = "0.875rem", LineHeight = "1.5" },
                 Body2 = new Body2Typography { FontSize = "0.8125rem", LineHeight = "1.5" },
-                Button = new ButtonTypography
-                {
-                    FontSize = "0.8125rem", FontWeight = "500", TextTransform = "none"
-                }
+                Button = new ButtonTypography { FontSize = "0.8125rem", FontWeight = "500", TextTransform = "none" }
             }
         };
     }

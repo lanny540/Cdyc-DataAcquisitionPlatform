@@ -53,7 +53,8 @@ public class HistoryApiProxyServiceTests
 
         Assert.False(response.Success);
         Assert.Equal("grant_type=client_credentials", handler.RequestBody);
-        string defaultPair = $"{AcquisitionServerCatalog.HistorianDefaultClientId}:{AcquisitionServerCatalog.HistorianDefaultClientSecret}";
+        string defaultPair =
+            $"{AcquisitionServerCatalog.HistorianDefaultClientId}:{AcquisitionServerCatalog.HistorianDefaultClientSecret}";
         Assert.Equal($"Basic {Convert.ToBase64String(Encoding.UTF8.GetBytes(defaultPair))}", handler.Authorization);
         Assert.Contains("OAuth 用户名", response.ErrorMessage, StringComparison.Ordinal);
     }
@@ -159,7 +160,7 @@ public class HistoryApiProxyServiceTests
     {
         public HttpClient CreateClient(string name)
         {
-            return handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
+            return handler is null ? new HttpClient() : new HttpClient(handler, false);
         }
     }
 

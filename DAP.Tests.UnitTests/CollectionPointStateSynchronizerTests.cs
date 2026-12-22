@@ -44,9 +44,17 @@ public class CollectionPointStateSynchronizerTests
         };
         ManagedDataDefinition definition = new()
         {
-            Id = Guid.NewGuid(), Code = "OLD-CP", Name = "采集节点", AcquisitionType = "OPC UA",
-            ConnectionAddress = "opc.tcp://server", Identifier = "tag1", Department = "车间",
-            ProcessCode = "P1", DataCategory = "仪表", IsEnabled = true, CollectionPoint = point
+            Id = Guid.NewGuid(),
+            Code = "OLD-CP",
+            Name = "采集节点",
+            AcquisitionType = "OPC UA",
+            ConnectionAddress = "opc.tcp://server",
+            Identifier = "tag1",
+            Department = "车间",
+            ProcessCode = "P1",
+            DataCategory = "仪表",
+            IsEnabled = true,
+            CollectionPoint = point
         };
         db.ManagedDataDefinitions.Add(definition);
         await db.SaveChangesAsync();

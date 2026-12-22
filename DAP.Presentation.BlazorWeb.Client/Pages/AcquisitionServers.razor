@@ -12,7 +12,8 @@
     {
         @* —— 整页编辑视图：替代原抽屉弹窗，表单占满整页宽度 —— *@
         <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="3">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                      Spacing="3">
                 <MudStack Spacing="1">
                     <MudText Typo="Typo.h4">
                         @(_editingId.HasValue ? "编辑采集服务器" : "新增采集服务器")
@@ -33,7 +34,8 @@
             否则运行时会与接口路径重复拼接导致 404。
         </MudAlert>
 
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-secondary pa-4" Elevation="0">
+        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-secondary pa-4"
+                  Elevation="0">
             <MudStack Spacing="2">
                 <MudText Typo="Typo.h6">基础信息</MudText>
                 <MudGrid Spacing="2">
@@ -89,7 +91,8 @@
 
         @if (CurrentType is not null && CurrentType.ServerFields.Count > 0)
         {
-            <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-info pa-4" Elevation="0">
+            <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-info pa-4"
+                      Elevation="0">
                 <MudStack Spacing="2">
                     <MudStack Row="true" AlignItems="AlignItems.Center"
                               Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap">
@@ -119,7 +122,8 @@
             <pre class="platform-code-content">@BuildConfigurationPreview()</pre>
         </MudPaper>
 
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-success pa-4" Elevation="0">
+        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-success pa-4"
+                  Elevation="0">
             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
                       Wrap="Wrap.Wrap" Spacing="2">
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
@@ -145,7 +149,8 @@
     {
         @* —— 列表视图 —— *@
         <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="3">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                      Spacing="3">
                 <MudStack Spacing="1">
                     <MudText Typo="Typo.h4">采集服务器配置</MudText>
                     <MudText Typo="Typo.body1" Class="managed-data-hero-description">
@@ -307,18 +312,21 @@
                     </MudTd>
                     <MudTd DataLabel="操作" Class="table-action-cell">
                         <div class="table-action-grid">
-                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Info" Class="table-action-button"
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Info"
+                                       Class="table-action-button"
                                        FullWidth="true" StartIcon="@Icons.Material.Filled.NetworkCheck"
                                        Disabled="@(_testingServerId != Guid.Empty)"
                                        OnClick="@(() => TestSavedServerAsync(context))">
                                 @(_testingServerId == context.Id ? "测试中" : "测试")
                             </MudButton>
-                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" Class="table-action-button"
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                       Class="table-action-button"
                                        FullWidth="true" StartIcon="@Icons.Material.Filled.Edit"
                                        OnClick="@(() => EditAsync(context))">
                                 编辑
                             </MudButton>
-                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" Class="table-action-button"
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                                       Class="table-action-button"
                                        FullWidth="true" StartIcon="@Icons.Material.Filled.DeleteOutline"
                                        Disabled="@(context.RelatedNodeCount > 0)"
                                        OnClick="@(() => RequestDelete(context))">
@@ -377,8 +385,9 @@
                             </MudPaper>
                         </MudItem>
                         <MudItem xs="12" md="3">
-                            <MudPaper Class="platform-stat-card platform-stat-card--tinted platform-accent-secondary pa-4"
-                                      Elevation="0">
+                            <MudPaper
+                                Class="platform-stat-card platform-stat-card--tinted platform-accent-secondary pa-4"
+                                Elevation="0">
                                 <MudText Typo="Typo.caption">状态码</MudText>
                                 <MudText Typo="Typo.h6">
                                     @(_lastProbeResult.StatusCode == 0 ? "--" : _lastProbeResult.StatusCode)
@@ -386,8 +395,9 @@
                             </MudPaper>
                         </MudItem>
                         <MudItem xs="12" md="3">
-                            <MudPaper Class="platform-stat-card platform-stat-card--tinted platform-accent-tertiary pa-4"
-                                      Elevation="0">
+                            <MudPaper
+                                Class="platform-stat-card platform-stat-card--tinted platform-accent-tertiary pa-4"
+                                Elevation="0">
                                 <MudText Typo="Typo.caption">耗时</MudText>
                                 <MudText Typo="Typo.h6">@($"{_lastProbeResult.ElapsedMilliseconds} ms")</MudText>
                             </MudPaper>
@@ -450,7 +460,8 @@
             </DialogContent>
             <DialogActions>
                 <MudStack Row="true" Spacing="2" Justify="Justify.FlexEnd" Class="w-100">
-                    <MudButton Variant="Variant.Text" Color="Color.Secondary" OnClick="CancelDelete" Disabled="_isDeleting">
+                    <MudButton Variant="Variant.Text" Color="Color.Secondary" OnClick="CancelDelete"
+                               Disabled="_isDeleting">
                         取消
                     </MudButton>
                     <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="ConfirmDeleteAsync"

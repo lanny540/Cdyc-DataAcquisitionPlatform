@@ -28,7 +28,8 @@ public class CollectionPointServiceTests
         await service.IngestCollectionDataAsync(new IngestCollectionDataRequest(
             historical.Code, "流量", 1m, "t/h", DateTimeOffset.UtcNow));
 
-        await Assert.ThrowsAsync<CollectionPointConflictException>(() => service.DeleteCollectionPointAsync(historical.Id));
+        await Assert.ThrowsAsync<CollectionPointConflictException>(() =>
+            service.DeleteCollectionPointAsync(historical.Id));
         await Assert.ThrowsAsync<CollectionPointConflictException>(() => service.DeleteCollectionPointAsync(bound.Id));
         Assert.True(await service.DeleteCollectionPointAsync(unused.Id));
 
@@ -46,7 +47,10 @@ public class CollectionPointServiceTests
         db.BusinessDomains.Add(domain);
         await db.SaveChangesAsync();
 
-        CollectionPointUpsertRequest point = NewPoint("BOUND") with { IsEnabled = false, SharedDomainIds = [domain.Id] };
+        CollectionPointUpsertRequest point = NewPoint("BOUND") with
+        {
+            IsEnabled = false, SharedDomainIds = [domain.Id]
+        };
         CollectionPointDto saved = await service.UpsertCollectionPointAsync(point);
         ManagedDataDefinitionDto node = await service.UpsertManagedDataDefinitionAsync(NewNode(saved.Code));
         await Assert.ThrowsAsync<CollectionPointConflictException>(() =>
@@ -61,14 +65,23 @@ public class CollectionPointServiceTests
         Assert.Equal(domain.Id, Assert.Single(stored.DomainShares).DomainId);
     }
 
-    private static CollectionPointUpsertRequest NewPoint(string code) =>
-        new(null, code, "测试点位", "Historian API", "http://localhost/historian-rest-api", true, "Server");
+    private static CollectionPointUpsertRequest NewPoint(string code)
+    {
+        return new CollectionPointUpsertRequest(null, code, "测试点位", "Historian API",
+            "http://localhost/historian-rest-api", true, "Server");
+    }
 
-    private static ManagedDataDefinitionUpsertRequest NewNode(string code) =>
-        new(null, code, "节点显示名", "Historian API", "http://localhost/historian-rest-api", "tag1",
+    private static ManagedDataDefinitionUpsertRequest NewNode(string code)
+    {
+        return new ManagedDataDefinitionUpsertRequest(null, code, "节点显示名", "Historian API",
+            "http://localhost/historian-rest-api", "tag1",
             "工段", "A1", "蒸汽", "t/h", string.Empty, """{"tagName":"tag1"}""", "{}", 60, true);
+    }
 
-    private static DataAcquisitionPlatformService CreateService(DataAcquisitionPlatformDbContext db) =>
-        new(db, new PostgreSqlCollectionPointRepository(db), new PostgreSqlManagedDataDefinitionRepository(db),
+    private static DataAcquisitionPlatformService CreateService(DataAcquisitionPlatformDbContext db)
+    {
+        return new DataAcquisitionPlatformService(db, new PostgreSqlCollectionPointRepository(db),
+            new PostgreSqlManagedDataDefinitionRepository(db),
             new PostgreSqlCollectionDataRecordRepository(db), null!);
+    }
 }

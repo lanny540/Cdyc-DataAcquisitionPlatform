@@ -7,7 +7,8 @@
     {
         @* —— 整页编辑视图：域新建/编辑，与采集服务器页一致，替代原抽屉弹窗。编码创建后不可改 —— *@
         <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="3">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                      Spacing="3">
                 <MudStack Spacing="1">
                     <MudText Typo="Typo.h4">@(_isCreatingDomain ? "新建域" : "编辑域")</MudText>
                     <MudText Typo="Typo.body1">域编码创建后不可修改，授权与页面代码都引用它。</MudText>
@@ -24,21 +25,25 @@
             <MudAlert Severity="@_messageSeverity" Dense="true" Variant="Variant.Outlined">@_message</MudAlert>
         }
 
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-secondary pa-4" Elevation="0">
+        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-secondary pa-4"
+                  Elevation="0">
             <MudStack Spacing="2">
                 <MudText Typo="Typo.h6">域信息</MudText>
                 <MudGrid Spacing="2">
                     <MudItem xs="12" md="6">
-                        <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string" Label="域编码" @bind-Value="_editorDomainCode"
+                        <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string" Label="域编码"
+                                      @bind-Value="_editorDomainCode"
                                       Disabled="@(!_isCreatingDomain)" Immediate="true"
                                       HelperText="小写字母开头，可含数字与连字符；创建后不可改，页面代码按它声明归属"/>
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string" Label="显示名称" @bind-Value="_editorDomainName" Immediate="true"
+                        <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string" Label="显示名称"
+                                      @bind-Value="_editorDomainName" Immediate="true"
                                       Counter="32" MaxLength="32"/>
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudNumericField Margin="Margin.Dense" Variant="Variant.Outlined" T="int" Label="顶栏排序（小的在前）" @bind-Value="_editorDomainSortOrder"
+                        <MudNumericField Margin="Margin.Dense" Variant="Variant.Outlined" T="int"
+                                         Label="顶栏排序（小的在前）" @bind-Value="_editorDomainSortOrder"
                                          Min="0" Max="999"/>
                     </MudItem>
                 </MudGrid>
@@ -54,12 +59,14 @@
             </MudStack>
         </MudPaper>
 
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-success pa-4" Elevation="0">
+        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-success pa-4"
+                  Elevation="0">
             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
                       Wrap="Wrap.Wrap" Spacing="2">
                 <MudText Typo="Typo.body2" Color="Color.Secondary">保存后导航分组立即按新配置生效。</MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Justify="Justify.FlexEnd">
-                    <MudButton Color="Color.Secondary" Variant="Variant.Text" OnClick="CloseDomainEditor">取消</MudButton>
+                    <MudButton Color="Color.Secondary" Variant="Variant.Text" OnClick="CloseDomainEditor">取消
+                    </MudButton>
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_isSaving"
                                OnClick="SaveDomainAsync">
                         保存
@@ -72,7 +79,8 @@
     {
         @* —— 整页编辑视图：页面配置。路由与页面标识键由代码声明，不在可改范围 —— *@
         <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="3">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                      Spacing="3">
                 <MudStack Spacing="1">
                     <MudText Typo="Typo.h4">编辑页面配置</MudText>
                     <MudText Typo="Typo.body1">
@@ -91,35 +99,42 @@
             <MudAlert Severity="@_messageSeverity" Dense="true" Variant="Variant.Outlined">@_message</MudAlert>
         }
 
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-secondary pa-4" Elevation="0">
+        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-secondary pa-4"
+                  Elevation="0">
             <MudStack Spacing="2">
                 <MudText Typo="Typo.h6">页面信息</MudText>
                 <MudGrid Spacing="2">
                     <MudItem xs="12" md="6">
-                        <MudSelect Margin="Margin.Dense" Variant="Variant.Outlined" T="Guid" Label="所属域" @bind-Value="_editorPageDomainId">
+                        <MudSelect Margin="Margin.Dense" Variant="Variant.Outlined" T="Guid" Label="所属域"
+                                   @bind-Value="_editorPageDomainId">
                             @foreach (AdminDomainDto domain in _domains)
                             {
-                                <MudSelectItem T="Guid" Value="@domain.Id">@($"{domain.Name}（{domain.Code}）")</MudSelectItem>
+                                <MudSelectItem T="Guid"
+                                               Value="@domain.Id">@($"{domain.Name}（{domain.Code}）")</MudSelectItem>
                             }
                         </MudSelect>
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string" Label="显示名称" @bind-Value="_editorPageTitle" Immediate="true"
+                        <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string" Label="显示名称"
+                                      @bind-Value="_editorPageTitle" Immediate="true"
                                       Counter="64" MaxLength="64"/>
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string" Label="分组标题（留空表示直接挂在域下）"
+                        <MudTextField Margin="Margin.Dense" Variant="Variant.Outlined" T="string"
+                                      Label="分组标题（留空表示直接挂在域下）"
                                       @bind-Value="_editorPageGroupTitle" Immediate="true" Counter="32" MaxLength="32"/>
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudNumericField Margin="Margin.Dense" Variant="Variant.Outlined" T="int" Label="域内排序（小的在前）" @bind-Value="_editorPageSortOrder"
+                        <MudNumericField Margin="Margin.Dense" Variant="Variant.Outlined" T="int"
+                                         Label="域内排序（小的在前）" @bind-Value="_editorPageSortOrder"
                                          Min="0" Max="999"/>
                     </MudItem>
                 </MudGrid>
             </MudStack>
         </MudPaper>
 
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-success pa-4" Elevation="0">
+        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-success pa-4"
+                  Elevation="0">
             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
                       Wrap="Wrap.Wrap" Spacing="2">
                 <MudText Typo="Typo.body2" Color="Color.Secondary">保存后该页面在菜单中的归属与排序立即生效。</MudText>
@@ -137,7 +152,8 @@
     {
         @* —— 整页编辑视图：大屏导航卡（根路由入口）新建/编辑 —— *@
         <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="3">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                      Spacing="3">
                 <MudStack Spacing="1">
                     <MudText Typo="Typo.h4">@(_isCreatingCard ? "新增大屏入口" : "编辑大屏入口")</MudText>
                     <MudText Typo="Typo.body1">
@@ -175,7 +191,8 @@
                                    @bind-Value="_editorCardIconKey">
                             @foreach (string iconKey in ScreenHubCatalog.IconKeys)
                             {
-                                <MudSelectItem T="string" Value="@iconKey">@ScreenHubIcons.Label(iconKey)</MudSelectItem>
+                                <MudSelectItem T="string"
+                                               Value="@iconKey">@ScreenHubIcons.Label(iconKey)</MudSelectItem>
                             }
                         </MudSelect>
                     </MudItem>
@@ -198,7 +215,8 @@
             </MudStack>
         </MudPaper>
 
-        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-success pa-4" Elevation="0">
+        <MudPaper Class="platform-section-card platform-section-card--tinted platform-accent-success pa-4"
+                  Elevation="0">
             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
                       Wrap="Wrap.Wrap" Spacing="2">
                 <MudText Typo="Typo.body2" Color="Color.Secondary">保存后根路由导航页立即按新配置展示。</MudText>
@@ -214,257 +232,263 @@
     }
     else
     {
-    <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
-        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
-                  Spacing="3">
-            <MudStack Spacing="1">
-                <MudText Typo="Typo.h4" GutterBottom="true">域与页面配置</MudText>
-                <MudText Typo="Typo.body1">
-                    页面归属由代码声明（启动对账写入），管理员可在此调整所属域、等级、显示名与启停。
-                    调整过的页面标记为「后台修改」，启动对账不再覆盖；「恢复默认」可还原为代码声明的配置。
-                </MudText>
+        <MudPaper Class="platform-page-hero platform-accent-primary pa-4" Elevation="0">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap"
+                      Spacing="3">
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.h4" GutterBottom="true">域与页面配置</MudText>
+                    <MudText Typo="Typo.body1">
+                        页面归属由代码声明（启动对账写入），管理员可在此调整所属域、等级、显示名与启停。
+                        调整过的页面标记为「后台修改」，启动对账不再覆盖；「恢复默认」可还原为代码声明的配置。
+                    </MudText>
+                </MudStack>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="OpenCreateDomain">
+                    新建域
+                </MudButton>
             </MudStack>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-                       OnClick="OpenCreateDomain">
-                新建域
-            </MudButton>
-        </MudStack>
-    </MudPaper>
-
-    @if (!string.IsNullOrWhiteSpace(_message))
-    {
-        <MudAlert Severity="@_messageSeverity" Dense="true" Variant="Variant.Outlined">@_message</MudAlert>
-    }
-
-    @if (_isLoading)
-    {
-        <MudPaper Class="platform-section-card--tinted platform-accent-secondary pa-6" Elevation="0">
-            <MudProgressLinear Indeterminate="true" Color="Color.Secondary"/>
-            <MudText Typo="Typo.body2" Class="mt-2" Align="Align.Center">正在加载域与页面配置…</MudText>
         </MudPaper>
-    }
-    else
-    {
-        @foreach (AdminDomainDto domain in _domains)
+
+        @if (!string.IsNullOrWhiteSpace(_message))
         {
-            AdminDomainDto current = domain;
-            <MudPaper Class="platform-section-card--tinted platform-accent-secondary pa-4" Elevation="0">
+            <MudAlert Severity="@_messageSeverity" Dense="true" Variant="Variant.Outlined">@_message</MudAlert>
+        }
+
+        @if (_isLoading)
+        {
+            <MudPaper Class="platform-section-card--tinted platform-accent-secondary pa-6" Elevation="0">
+                <MudProgressLinear Indeterminate="true" Color="Color.Secondary"/>
+                <MudText Typo="Typo.body2" Class="mt-2" Align="Align.Center">正在加载域与页面配置…</MudText>
+            </MudPaper>
+        }
+        else
+        {
+            @foreach (AdminDomainDto domain in _domains)
+            {
+                AdminDomainDto current = domain;
+                <MudPaper Class="platform-section-card--tinted platform-accent-secondary pa-4" Elevation="0">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
+                              Wrap="Wrap.Wrap" Spacing="2">
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                            <MudText Typo="Typo.h6">@current.Name</MudText>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@current.Code</MudChip>
+                            @if (!current.IsEnabled)
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning">
+                                    已停用
+                                </MudChip>
+                            }
+                            @if (current.IsSystem)
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">系统域 · 不参与授权矩阵
+                                </MudChip>
+                            }
+                            @if (current.VisibleWhenEmpty)
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">空域对普通用户可见
+                                </MudChip>
+                            }
+                            @if (current.Pages.Count == 0)
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">空域（未上线）</MudChip>
+                            }
+                        </MudStack>
+                        <MudStack Row="true" Spacing="1">
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                       OnClick="@(() => OpenDomainEditor(current))">
+                                编辑域
+                            </MudButton>
+                            @* 有页面的域不允许删除：删了页面会失去归属并从菜单整体消失。 *@
+                            @if (!current.IsSystem && current.Pages.Count == 0)
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                                           OnClick="@(() => RequestDeleteDomainAsync(current))">
+                                    删除域
+                                </MudButton>
+                            }
+                        </MudStack>
+                    </MudStack>
+
+                    @if (current.Pages.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2" Class="mt-2">
+                            该域尚未接入页面。新页面在代码中登记并重启后，会自动挂载到这里。
+                        </MudText>
+                    }
+                    else
+                    {
+                        <MudTable Items="@current.Pages" Hover="true" Dense="true" Class="platform-data-table mt-2"
+                                  Breakpoint="Breakpoint.Sm">
+                            <HeaderContent>
+                                <MudTh>页面</MudTh>
+                                <MudTh>路由</MudTh>
+                                <MudTh>等级</MudTh>
+                                <MudTh>状态</MudTh>
+                                <MudTh>来源</MudTh>
+                                <MudTh Style="text-align: right;">操作</MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd DataLabel="页面">
+                                    @context.Title
+                                    @if (!string.IsNullOrEmpty(context.GroupTitle))
+                                    {
+                                        <span class="platform-config-hint">（@context.GroupTitle）</span>
+                                    }
+                                </MudTd>
+                                <MudTd DataLabel="路由"><code>@context.Route</code></MudTd>
+                                <MudTd DataLabel="等级">
+                                    @if (context.IsOrphaned)
+                                    {
+                                        <span class="platform-config-hint">—</span>
+                                    }
+                                    else
+                                    {
+                                        <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" T="int"
+                                                   Value="@context.AccessLevel"
+                                                   ValueChanged="@(value => RequestAccessLevelChangeAsync(context, value))"
+                                                   Dense="true" Style="min-width: 96px;">
+                                            <MudSelectItem T="int" Value="1">1 · 查看</MudSelectItem>
+                                            <MudSelectItem T="int" Value="2">2 · 配置</MudSelectItem>
+                                        </MudSelect>
+                                    }
+                                </MudTd>
+                                <MudTd DataLabel="状态">
+                                    @if (context.IsOrphaned)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">已下线
+                                        </MudChip>
+                                    }
+                                    else
+                                    {
+                                        <MudSwitch T="bool" Value="@context.IsEnabled"
+                                                   ValueChanged="@(value => RequestToggleAsync(context, value))"
+                                                   Color="Color.Primary" Size="Size.Small"/>
+                                    }
+                                </MudTd>
+                                <MudTd DataLabel="来源">
+                                    @if (context.Source == "override")
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">后台修改
+                                        </MudChip>
+                                    }
+                                    else
+                                    {
+                                        <span class="platform-config-hint">代码默认</span>
+                                    }
+                                </MudTd>
+                                <MudTd Style="text-align: right;">
+                                    @if (context.IsOrphaned)
+                                    {
+                                        @* 代码里已删除的页面只留清理动作；它本来就不在导航里，停用没有意义。 *@
+                                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                                                   OnClick="@(() => RequestDeletePageAsync(context))">
+                                            删除记录
+                                        </MudButton>
+                                    }
+                                    else
+                                    {
+                                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                                   OnClick="@(() => OpenPageEditor(context))">
+                                            编辑
+                                        </MudButton>
+                                        @if (context.Source == "override")
+                                        {
+                                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Secondary"
+                                                       OnClick="@(() => RequestResetAsync(context))">
+                                                恢复默认
+                                            </MudButton>
+                                        }
+                                    }
+                                </MudTd>
+                            </RowTemplate>
+                        </MudTable>
+                    }
+                </MudPaper>
+            }
+
+            @* —— 大屏导航卡管理：根路由枢纽页的入口卡片，独立于域与页面授权体系 —— *@
+            <MudPaper Class="platform-section-card--tinted platform-accent-info pa-4" Elevation="0">
                 <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
                           Wrap="Wrap.Wrap" Spacing="2">
-                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
-                        <MudText Typo="Typo.h6">@current.Name</MudText>
-                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@current.Code</MudChip>
-                        @if (!current.IsEnabled)
-                        {
-                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning">
-                                已停用
-                            </MudChip>
-                        }
-                        @if (current.IsSystem)
-                        {
-                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">系统域 · 不参与授权矩阵
-                            </MudChip>
-                        }
-                        @if (current.VisibleWhenEmpty)
-                        {
-                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">空域对普通用户可见</MudChip>
-                        }
-                        @if (current.Pages.Count == 0)
-                        {
-                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">空域（未上线）</MudChip>
-                        }
+                    <MudStack Spacing="1">
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                            <MudText Typo="Typo.h6">大屏导航卡</MudText>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">根路由入口</MudChip>
+                        </MudStack>
+                        <MudText Typo="Typo.body2">
+                            应用根路由是大屏导航枢纽页，这里的卡片决定它展示哪些模块入口；对所有登录用户开放。
+                        </MudText>
                     </MudStack>
-                    <MudStack Row="true" Spacing="1">
-                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
-                                   OnClick="@(() => OpenDomainEditor(current))">
-                            编辑域
-                        </MudButton>
-                        @* 有页面的域不允许删除：删了页面会失去归属并从菜单整体消失。 *@
-                        @if (!current.IsSystem && current.Pages.Count == 0)
-                        {
-                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
-                                       OnClick="@(() => RequestDeleteDomainAsync(current))">
-                                删除域
-                            </MudButton>
-                        }
-                    </MudStack>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Secondary"
+                               StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateCard">
+                        新增入口
+                    </MudButton>
                 </MudStack>
 
-                @if (current.Pages.Count == 0)
+                @if (_screenHubCards.Count == 0)
                 {
                     <MudText Typo="Typo.body2" Class="mt-2">
-                        该域尚未接入页面。新页面在代码中登记并重启后，会自动挂载到这里。
+                        还没有配置任何大屏入口，根路由页将以代码内置的默认入口渲染。
                     </MudText>
                 }
                 else
                 {
-                    <MudTable Items="@current.Pages" Hover="true" Dense="true" Class="platform-data-table mt-2"
+                    <MudTable Items="@_screenHubCards" Hover="true" Dense="true" Class="platform-data-table mt-2"
                               Breakpoint="Breakpoint.Sm">
                         <HeaderContent>
-                            <MudTh>页面</MudTh>
-                            <MudTh>路由</MudTh>
-                            <MudTh>等级</MudTh>
+                            <MudTh>入口</MudTh>
+                            <MudTh>目标路由</MudTh>
+                            <MudTh>图标</MudTh>
+                            <MudTh>主色</MudTh>
                             <MudTh>状态</MudTh>
-                            <MudTh>来源</MudTh>
                             <MudTh Style="text-align: right;">操作</MudTh>
                         </HeaderContent>
                         <RowTemplate>
-                            <MudTd DataLabel="页面">
-                                @context.Title
-                                @if (!string.IsNullOrEmpty(context.GroupTitle))
-                                {
-                                    <span class="platform-config-hint">（@context.GroupTitle）</span>
-                                }
+                            <MudTd DataLabel="入口">
+                                <span class="platform-table-primary">@context.Title</span>
                             </MudTd>
-                            <MudTd DataLabel="路由"><code>@context.Route</code></MudTd>
-                            <MudTd DataLabel="等级">
-                                @if (context.IsOrphaned)
-                                {
-                                    <span class="platform-config-hint">—</span>
-                                }
-                                else
-                                {
-                                    <MudSelect Variant="Variant.Outlined" Margin="Margin.Dense" T="int" Value="@context.AccessLevel"
-                                               ValueChanged="@(value => RequestAccessLevelChangeAsync(context, value))"
-                                               Dense="true" Style="min-width: 96px;">
-                                        <MudSelectItem T="int" Value="1">1 · 查看</MudSelectItem>
-                                        <MudSelectItem T="int" Value="2">2 · 配置</MudSelectItem>
-                                    </MudSelect>
-                                }
-                            </MudTd>
+                            <MudTd DataLabel="目标路由"><code>@context.Route</code></MudTd>
+                            <MudTd DataLabel="图标">@ScreenHubIcons.Label(context.IconKey)</MudTd>
+                            <MudTd DataLabel="主色">@AccentLabel(context.Accent)</MudTd>
                             <MudTd DataLabel="状态">
-                                @if (context.IsOrphaned)
+                                @if (context.IsEnabled)
                                 {
-                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">已下线</MudChip>
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                             Color="Color.Success">
+                                        展示中
+                                    </MudChip>
                                 }
                                 else
                                 {
-                                    <MudSwitch T="bool" Value="@context.IsEnabled"
-                                               ValueChanged="@(value => RequestToggleAsync(context, value))"
-                                               Color="Color.Primary" Size="Size.Small"/>
-                                }
-                            </MudTd>
-                            <MudTd DataLabel="来源">
-                                @if (context.Source == "override")
-                                {
-                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">后台修改</MudChip>
-                                }
-                                else
-                                {
-                                    <span class="platform-config-hint">代码默认</span>
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                             Color="Color.Warning">
+                                        已停用
+                                    </MudChip>
                                 }
                             </MudTd>
                             <MudTd Style="text-align: right;">
-                                @if (context.IsOrphaned)
-                                {
-                                    @* 代码里已删除的页面只留清理动作；它本来就不在导航里，停用没有意义。 *@
-                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
-                                               OnClick="@(() => RequestDeletePageAsync(context))">
-                                        删除记录
-                                    </MudButton>
-                                }
-                                else
-                                {
-                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
-                                               OnClick="@(() => OpenPageEditor(context))">
-                                        编辑
-                                    </MudButton>
-                                    @if (context.Source == "override")
-                                    {
-                                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Secondary"
-                                                   OnClick="@(() => RequestResetAsync(context))">
-                                            恢复默认
-                                        </MudButton>
-                                    }
-                                }
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Secondary"
+                                           OnClick="@(() => MoveCardAsync(context, "up"))">
+                                    上移
+                                </MudButton>
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Secondary"
+                                           OnClick="@(() => MoveCardAsync(context, "down"))">
+                                    下移
+                                </MudButton>
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                           OnClick="@(() => OpenCardEditor(context))">
+                                    编辑
+                                </MudButton>
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                                           OnClick="@(() => RequestDeleteCardAsync(context))">
+                                    删除
+                                </MudButton>
                             </MudTd>
                         </RowTemplate>
                     </MudTable>
                 }
             </MudPaper>
         }
-
-        @* —— 大屏导航卡管理：根路由枢纽页的入口卡片，独立于域与页面授权体系 —— *@
-        <MudPaper Class="platform-section-card--tinted platform-accent-info pa-4" Elevation="0">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
-                      Wrap="Wrap.Wrap" Spacing="2">
-                <MudStack Spacing="1">
-                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
-                        <MudText Typo="Typo.h6">大屏导航卡</MudText>
-                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">根路由入口</MudChip>
-                    </MudStack>
-                    <MudText Typo="Typo.body2">
-                        应用根路由是大屏导航枢纽页，这里的卡片决定它展示哪些模块入口；对所有登录用户开放。
-                    </MudText>
-                </MudStack>
-                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Secondary"
-                           StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateCard">
-                    新增入口
-                </MudButton>
-            </MudStack>
-
-            @if (_screenHubCards.Count == 0)
-            {
-                <MudText Typo="Typo.body2" Class="mt-2">
-                    还没有配置任何大屏入口，根路由页将以代码内置的默认入口渲染。
-                </MudText>
-            }
-            else
-            {
-                <MudTable Items="@_screenHubCards" Hover="true" Dense="true" Class="platform-data-table mt-2"
-                          Breakpoint="Breakpoint.Sm">
-                    <HeaderContent>
-                        <MudTh>入口</MudTh>
-                        <MudTh>目标路由</MudTh>
-                        <MudTh>图标</MudTh>
-                        <MudTh>主色</MudTh>
-                        <MudTh>状态</MudTh>
-                        <MudTh Style="text-align: right;">操作</MudTh>
-                    </HeaderContent>
-                    <RowTemplate>
-                        <MudTd DataLabel="入口">
-                            <span class="platform-table-primary">@context.Title</span>
-                        </MudTd>
-                        <MudTd DataLabel="目标路由"><code>@context.Route</code></MudTd>
-                        <MudTd DataLabel="图标">@ScreenHubIcons.Label(context.IconKey)</MudTd>
-                        <MudTd DataLabel="主色">@AccentLabel(context.Accent)</MudTd>
-                        <MudTd DataLabel="状态">
-                            @if (context.IsEnabled)
-                            {
-                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success">
-                                    展示中
-                                </MudChip>
-                            }
-                            else
-                            {
-                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning">
-                                    已停用
-                                </MudChip>
-                            }
-                        </MudTd>
-                        <MudTd Style="text-align: right;">
-                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Secondary"
-                                       OnClick="@(() => MoveCardAsync(context, "up"))">
-                                上移
-                            </MudButton>
-                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Secondary"
-                                       OnClick="@(() => MoveCardAsync(context, "down"))">
-                                下移
-                            </MudButton>
-                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
-                                       OnClick="@(() => OpenCardEditor(context))">
-                                编辑
-                            </MudButton>
-                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
-                                       OnClick="@(() => RequestDeleteCardAsync(context))">
-                                删除
-                            </MudButton>
-                        </MudTd>
-                    </RowTemplate>
-                </MudTable>
-            }
-        </MudPaper>
-    }
     }
 </MudStack>
 

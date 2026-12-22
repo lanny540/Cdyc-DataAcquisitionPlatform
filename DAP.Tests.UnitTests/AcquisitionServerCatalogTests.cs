@@ -171,8 +171,7 @@ public sealed class AcquisitionServerCatalogTests
             AcquisitionServerCatalog.Historian,
             new Dictionary<string, string>
             {
-                ["currentValuePath"] = "/custom/value",
-                ["oauthTokenPath"] = "/custom/token"
+                ["currentValuePath"] = "/custom/value", ["oauthTokenPath"] = "/custom/token"
             });
 
         Assert.Equal("/custom/value", merged["currentValuePath"]);

@@ -102,7 +102,9 @@ public interface IDataAcquisitionPlatformService
 
     Task<(CollectionDataRecordDto Latest, int Inserted)> IngestManagedSamplesAsync(
         Guid definitionId, IReadOnlyList<IngestCollectionDataRequest> samples, CancellationToken cancellationToken)
-        => throw new NotSupportedException();
+    {
+        throw new NotSupportedException();
+    }
 
     /// <summary>
     /// 将客户端本地配置同步到服务端。

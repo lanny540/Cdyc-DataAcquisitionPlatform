@@ -145,7 +145,8 @@ public static class PlatformMetrics
 
     private static void RenderHistograms(StringBuilder builder)
     {
-        foreach (KeyValuePair<string, HistogramState> entry in Histograms.OrderBy(item => item.Key, StringComparer.Ordinal))
+        foreach (KeyValuePair<string, HistogramState> entry in Histograms.OrderBy(item => item.Key,
+                     StringComparer.Ordinal))
         {
             string name = MetricName(entry.Key);
             string labels = LabelPart(entry.Key);
@@ -175,11 +176,13 @@ public static class PlatformMetrics
 
             builder.Append(name).Append("_count");
             AppendLabelsIfAny(builder, labels);
-            builder.Append(' ').Append(Volatile.Read(ref state.Count).ToString(CultureInfo.InvariantCulture)).Append('\n');
+            builder.Append(' ').Append(Volatile.Read(ref state.Count).ToString(CultureInfo.InvariantCulture))
+                .Append('\n');
             builder.Append(name).Append("_sum");
             AppendLabelsIfAny(builder, labels);
             builder.Append(' ')
-                .Append((Interlocked.Read(ref state.SumTicks) / 1_000_000_000d).ToString("R", CultureInfo.InvariantCulture))
+                .Append((Interlocked.Read(ref state.SumTicks) / 1_000_000_000d).ToString("R",
+                    CultureInfo.InvariantCulture))
                 .Append('\n');
         }
     }
@@ -227,7 +230,10 @@ public static class PlatformMetrics
         }
     }
 
-    private static string Key(string name, string labels) => labels.Length == 0 ? name : $"{name}{{{labels}}}";
+    private static string Key(string name, string labels)
+    {
+        return labels.Length == 0 ? name : $"{name}{{{labels}}}";
+    }
 
     private static string MetricName(string key)
     {
@@ -241,18 +247,24 @@ public static class PlatformMetrics
         return open < 0 ? string.Empty : key[(open + 1)..^1];
     }
 
-    private static string StatusCodeClass(int statusCode) => statusCode switch
+    private static string StatusCodeClass(int statusCode)
     {
-        >= 200 and < 300 => "2xx",
-        >= 300 and < 400 => "3xx",
-        >= 400 and < 500 => "4xx",
-        >= 500 and < 600 => "5xx",
-        _ => "other"
-    };
+        return statusCode switch
+        {
+            >= 200 and < 300 => "2xx",
+            >= 300 and < 400 => "3xx",
+            >= 400 and < 500 => "4xx",
+            >= 500 and < 600 => "5xx",
+            _ => "other"
+        };
+    }
 
-    private static string EscapeLabel(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal)
-        .Replace("\"", "\\\"", StringComparison.Ordinal)
-        .Replace('\n', ' ');
+    private static string EscapeLabel(string value)
+    {
+        return value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal)
+            .Replace('\n', ' ');
+    }
 
     /// <summary>
     /// 直方图累积状态。记录频率低（每请求/每采集一次），锁内只做数组累加；

@@ -39,14 +39,18 @@ public partial class CollectionPoints
         ? _collectionPoints
         : _collectionPoints.Where(MatchesFilters).ToArray();
 
-    private bool MatchesFilters(CollectionPointDto point) =>
-        (_appliedFilters.OwnerId is not { } ownerId || point.OwnerDomainId == ownerId) &&
-        (_appliedFilters.SharedId is not { } sharedId || point.SharedDomainIds?.Contains(sharedId) == true) &&
-        (!_appliedFilters.NoVisibleDomain || !HasVisibleDomain(point));
+    private bool MatchesFilters(CollectionPointDto point)
+    {
+        return (_appliedFilters.OwnerId is not { } ownerId || point.OwnerDomainId == ownerId) &&
+               (_appliedFilters.SharedId is not { } sharedId || point.SharedDomainIds?.Contains(sharedId) == true) &&
+               (!_appliedFilters.NoVisibleDomain || !HasVisibleDomain(point));
+    }
 
-    private bool HasVisibleDomain(CollectionPointDto point) =>
-        (point.OwnerDomainId is { } ownerId && _enabledDomainIds.Contains(ownerId)) ||
-        point.SharedDomainIds?.Any(_enabledDomainIds.Contains) == true;
+    private bool HasVisibleDomain(CollectionPointDto point)
+    {
+        return (point.OwnerDomainId is { } ownerId && _enabledDomainIds.Contains(ownerId)) ||
+               point.SharedDomainIds?.Any(_enabledDomainIds.Contains) == true;
+    }
 
     private void ApplyFilters()
     {
@@ -125,19 +129,26 @@ public partial class CollectionPoints
         }
     }
 
-    private DomainFilters RemoveMissingDomains(DomainFilters filters) => filters with
+    private DomainFilters RemoveMissingDomains(DomainFilters filters)
     {
-        OwnerId = _domains.Any(domain => domain.Id == filters.OwnerId) ? filters.OwnerId : null,
-        SharedId = _domains.Any(domain => domain.Id == filters.SharedId) ? filters.SharedId : null
-    };
+        return filters with
+        {
+            OwnerId = _domains.Any(domain => domain.Id == filters.OwnerId) ? filters.OwnerId : null,
+            SharedId = _domains.Any(domain => domain.Id == filters.SharedId) ? filters.SharedId : null
+        };
+    }
 
-    private static string DomainLabel(AdminDomainDto domain) =>
-        domain.IsEnabled ? domain.Name : $"{domain.Name}（已停用）";
+    private static string DomainLabel(AdminDomainDto domain)
+    {
+        return domain.IsEnabled ? domain.Name : $"{domain.Name}（已停用）";
+    }
 
-    private string DescribeOwnerDomain(CollectionPointDto point) =>
-        _domains.FirstOrDefault(domain => domain.Id == point.OwnerDomainId) is { } domain && _domainsLoaded
+    private string DescribeOwnerDomain(CollectionPointDto point)
+    {
+        return _domains.FirstOrDefault(domain => domain.Id == point.OwnerDomainId) is { } domain && _domainsLoaded
             ? DomainLabel(domain)
             : point.OwnerDomainName ?? "未分配";
+    }
 
     private async Task EditAsync(CollectionPointDto point)
     {
@@ -265,10 +276,13 @@ public partial class CollectionPoints
         _sharedDomainIds = [];
     }
 
-    private string DescribeSharedDomains(CollectionPointDto point) =>
-        !_domainsLoaded ? $"共享给 {point.SharedDomainIds?.Count ?? 0} 个职能域" :
-        string.Join("、", _domains.Where(domain => point.SharedDomainIds?.Contains(domain.Id) == true)
-            .Select(DomainLabel));
+    private string DescribeSharedDomains(CollectionPointDto point)
+    {
+        return !_domainsLoaded
+            ? $"共享给 {point.SharedDomainIds?.Count ?? 0} 个职能域"
+            : string.Join("、", _domains.Where(domain => point.SharedDomainIds?.Contains(domain.Id) == true)
+                .Select(DomainLabel));
+    }
 
     private void OpenCreateEditor()
     {

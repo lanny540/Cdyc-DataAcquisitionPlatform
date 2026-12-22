@@ -26,7 +26,6 @@ public sealed partial class EnergyReportPageViewModel : AutoRefreshPageViewModel
         ["DapInfoSoftBrush", "DapSuccessSoftBrush", "DapWarningSoftBrush", "DapTertiarySoftBrush"];
 
     /// <summary>指标卡的 tint 底纹资源键：浅色主题下指标卡铺本色淡底（与 Web 端一致）。</summary>
-
     private readonly DesktopSession _session;
 
     private EnergyMetricDescriptorDto[] _metrics = [];

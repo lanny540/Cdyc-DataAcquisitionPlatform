@@ -40,7 +40,8 @@ public sealed class WebhookAlertNotifier(
     /// <summary>通知用 HTTP 客户端名（注册见 DI 服务集合扩展，短超时：旁路管道不值得长等待）。</summary>
     public const string HttpClientName = "AlertWebhook";
 
-    public async Task SendAsync(string title, string text, bool isRecovery, CancellationToken cancellationToken = default)
+    public async Task SendAsync(string title, string text, bool isRecovery,
+        CancellationToken cancellationToken = default)
     {
         string webhookUrl = options.Value.WebhookUrl;
 
@@ -57,10 +58,7 @@ public sealed class WebhookAlertNotifier(
             using StringContent payload = new(
                 JsonSerializer.Serialize(new
                 {
-                    title,
-                    text,
-                    severity = isRecovery ? "recovery" : "warning",
-                    source = "dap-collect-platform"
+                    title, text, severity = isRecovery ? "recovery" : "warning", source = "dap-collect-platform"
                 }),
                 Encoding.UTF8,
                 "application/json");
@@ -137,7 +135,9 @@ public sealed class AcquisitionAlertEvaluator(
         int offlineMinutes = _options.OfflineMinutes;
 
         HashSet<Guid> offlineNow = points
-            .Where(point => OfflinePointAlertRule.IsOffline(point.IsEnabled, point.LastSuccessfulCommunicationAt, now, offlineMinutes))
+            .Where(point =>
+                OfflinePointAlertRule.IsOffline(point.IsEnabled, point.LastSuccessfulCommunicationAt, now,
+                    offlineMinutes))
             .Select(point => point.Id)
             .ToHashSet();
 
@@ -163,8 +163,8 @@ public sealed class AcquisitionAlertEvaluator(
                     "采集点离线告警",
                     $"点位 {point.Code}（{point.Name}）已超过 {_options.OfflineMinutes} 分钟无成功通信，最后成功于 {point.LastSuccessfulCommunicationAt:yyyy-MM-dd HH:mm:ss}。"
                     + (string.IsNullOrWhiteSpace(point.LastError) ? string.Empty : $"最近错误：{point.LastError}"),
-                    isRecovery: false,
-                    cancellationToken: cancellationToken);
+                    false,
+                    cancellationToken);
             }
         }
     }
@@ -183,8 +183,8 @@ public sealed class AcquisitionAlertEvaluator(
             await notifier.SendAsync(
                 "采集点恢复通知",
                 $"点位 {point.Code}（{point.Name}）通信已恢复，最近成功通信于 {point.LastSuccessfulCommunicationAt:yyyy-MM-dd HH:mm:ss}。",
-                isRecovery: true,
-                cancellationToken: cancellationToken);
+                true,
+                cancellationToken);
         }
     }
 
