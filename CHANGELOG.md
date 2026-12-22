@@ -43,6 +43,7 @@
 ### 文档
 
 - README 更新备份与恢复要点、点位授权核对与采集点管理说明、HTTP 节点配置与限制、SQL 脚本迁移方案、告警事件与指标口径。
+- 迁移压缩后恢复 `docs/sql/03_verify.sql`（期望改为单条 InitialCreate）与 `docs/DESIGN_SYSTEM.md`；其余设计文档（COLLECTION_SYSTEM_DESIGN、PERFORMANCE_BASELINE）与 docs/screenshots 截图按仓库清理意图移除。
 - `docs/COLLECTION_SYSTEM_DESIGN.md` 转入"实施中"状态，明确继续完善但不按协议覆盖率依次开发的实施顺序与验收口径。
 - `docs/sql/01_schema.sql` 重写为全量建库脚本（与压缩后的初始迁移等价），`03_verify.sql` 同步核验查询。
 - `DESIGN_SYSTEM.md` 页面主色登记同步（采集点管理、旧入口兼容）。

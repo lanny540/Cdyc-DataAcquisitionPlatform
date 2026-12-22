@@ -1,4 +1,4 @@
-\echo '=== 1. 迁移版本（当前期望 19 行，末行为 20261222044520_AddCollectionAlertEvents）==='
+\echo '=== 1. 迁移版本（2026-12-22 压缩后期望 1 行：20261222064510_InitialCreate；若多于 1 行说明该库仍在旧迁移链，先按 README 对齐历史表）==='
 SELECT "MigrationId", "ProductVersion"
 FROM "__EFMigrationsHistory"
 ORDER BY "MigrationId";
